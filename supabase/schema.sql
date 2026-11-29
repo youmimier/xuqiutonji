@@ -23,7 +23,8 @@ create unique index if not exists categories_name_active_idx
 create table if not exists public.records (
   id               uuid primary key default gen_random_uuid(),
   record_date      date not null default ((now() at time zone 'Asia/Shanghai')::date),
-  customer_account text not null check (char_length(btrim(customer_account)) > 0),
+  -- 客户账号允许留空（部分客户没有账号）
+  customer_account text not null default '',
   category_id      uuid not null references public.categories (id),
   description      text not null default '',
   screenshot_path  text,

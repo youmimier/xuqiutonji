@@ -76,7 +76,6 @@ export default function RecordForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!form.customer_account.trim()) return setError('请填写客户账号');
     if (!form.category_id) return setError('请选择需求类型');
 
     setSaving(true);
@@ -133,12 +132,12 @@ export default function RecordForm({
           </div>
           <div>
             <label className="label" htmlFor="customer_account">
-              客户账号 <span className="text-rose-500">*</span>
+              客户账号
             </label>
             <input
               id="customer_account"
               className="input"
-              placeholder="客户账号 / UID"
+              placeholder="客户账号 / UID（无账号可留空）"
               value={form.customer_account}
               onChange={(e) => set('customer_account', e.target.value)}
             />

@@ -5,7 +5,19 @@ import { RANGE_LABEL, type TimeRange } from '../lib/types';
 
 const RANGES: TimeRange[] = ['today', '7d', '30d', 'all'];
 
-const BAR_COLORS = ['#2563eb', '#3b82f6', '#60a5fa', '#93c5fd', '#bfdbfe'];
+// 分类较多时也能互相区分：色相拉开，而非同色深浅
+const PALETTE = [
+  '#2563eb', // 蓝
+  '#f97316', // 橙
+  '#10b981', // 绿
+  '#8b5cf6', // 紫
+  '#ef4444', // 红
+  '#06b6d4', // 青
+  '#ec4899', // 粉
+  '#84cc16', // 黄绿
+  '#6366f1', // 靛
+  '#f59e0b', // 琥珀
+];
 
 function rangeStart(range: TimeRange): Date | null {
   const now = new Date();
@@ -59,6 +71,16 @@ export default function Dashboard() {
     return map;
   }, [categories]);
 
+  // 颜色跟随分类本身，饼图与柱状图一一对应；新增分类自动分配新颜色
+  const colorById = useMemo(() => {
+    const ordered = [...categories].sort(
+      (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at),
+    );
+    const map = new Map<string, string>();
+    ordered.forEach((c, i) => map.set(c.id, PALETTE[i % PALETTE.length]));
+    return map;
+  }, [categories]);
+
   const scoped = useMemo(() => {
     const start = rangeStart(range);
     if (!start) return records;
@@ -89,9 +111,14 @@ export default function Dashboard() {
     const counts = new Map<string, number>();
     for (const r of scoped) counts.set(r.category_id, (counts.get(r.category_id) ?? 0) + 1);
     return [...counts.entries()]
-      .map(([id, count]) => ({ id, name: categoryName.get(id) ?? '未知分类', count }))
+      .map(([id, count]) => ({
+        id,
+        name: categoryName.get(id) ?? '未知分类',
+        count,
+        color: colorById.get(id) ?? '#94a3b8',
+      }))
       .sort((a, b) => b.count - a.count);
-  }, [scoped, categoryName]);
+  }, [scoped, categoryName, colorById]);
 
   const pendingCount = useMemo(
     () => scoped.filter((r) => r.result === 'pending').length,
@@ -139,14 +166,14 @@ export default function Dashboard() {
             },
           },
           labelLine: { show: false },
-          data: distribution.map((d, i) => ({
+          data: distribution.map((d) => ({
             name: d.name,
             value: d.count,
-            itemStyle: { color: BAR_COLORS[i % BAR_COLORS.length] },
+            itemStyle: { color: d.color },
           })),
         },
       ],
-      color: BAR_COLORS,
+      color: PALETTE,
     }),
     [distribution, scoped.length],
   );
@@ -177,19 +204,28 @@ export default function Dashboard() {
       series: [
         {
           type: 'bar',
-          data: ordered.map((d, i) => ({
-            value: d.count,
-            itemStyle: {
-              color: i === ordered.length - 1 ? '#1d4ed8' : '#93c5fd',
-              borderRadius: [0, 4, 4, 0],
-            },
-          })),
+          data: ordered.map((d, i) => {
+            const isTop = i === ordered.length - 1;
+            return {
+              value: d.count,
+              itemStyle: {
+                color: d.color,
+                borderRadius: [0, 4, 4, 0],
+                // 需求最多的类型：加阴影描边突出，颜色仍与其他图保持一致
+                shadowBlur: isTop ? 12 : 0,
+                shadowColor: isTop ? `${d.color}66` : 'transparent',
+              },
+            };
+          }),
           barMaxWidth: 26,
           label: {
             show: true,
             position: 'right',
             color: '#475569',
             fontSize: 12,
+            formatter: (p: { value: number; dataIndex: number }) =>
+              p.dataIndex === ordered.length - 1 ? `{top|${p.value}}` : String(p.value),
+            rich: { top: { color: '#1e293b', fontWeight: 'bold', fontSize: 13 } },
           },
         },
       ],

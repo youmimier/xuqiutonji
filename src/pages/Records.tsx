@@ -243,7 +243,7 @@ export default function Records() {
                 <tr key={r.id} className="align-top hover:bg-slate-50/60">
                   <td className="whitespace-nowrap px-4 py-3 text-slate-600">{r.record_date}</td>
                   <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
-                    {r.customer_account}
+                    {r.customer_account || <span className="font-normal text-slate-400">无账号</span>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
                     <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
@@ -348,7 +348,8 @@ export default function Records() {
         }
       >
         <p className="text-sm text-slate-600">
-          确认删除客户 <span className="font-medium text-slate-900">{deleting?.customer_account}</span> 于{' '}
+          确认删除客户{' '}
+          <span className="font-medium text-slate-900">{deleting?.customer_account || '（无账号）'}</span> 于{' '}
           {deleting?.record_date} 的记录？删除后统计数据会立即更新，且无法恢复。
         </p>
       </Modal>

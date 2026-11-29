@@ -45,6 +45,11 @@ create policy "screenshots anon delete"
   on storage.objects for delete to anon, authenticated
   using (bucket_id = 'screenshots');
 
--- 4) 实时同步对匿名连接同样生效（表已在 supabase_realtime 发布中）
+-- 4) 客户账号允许留空（部分客户没有账号）
+alter table public.records alter column customer_account drop not null;
+alter table public.records alter column customer_account set default '';
+alter table public.records drop constraint if exists records_customer_account_check;
+
+-- 5) 实时同步对匿名连接同样生效（表已在 supabase_realtime 发布中）
 alter table public.records    replica identity full;
 alter table public.categories replica identity full;
