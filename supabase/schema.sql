@@ -62,7 +62,13 @@ create trigger records_touch
   before update on public.records
   for each row execute function public.touch_updated_at();
 
--- ---------- 4. 行级安全（只有登录用户才能读写）----------
+-- ---------- 4. 权限（登录用户可读写，匿名用户无任何权限）----------
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.categories to authenticated;
+grant select, insert, update, delete on public.records    to authenticated;
+grant select on public.record_stats to authenticated;
+
+-- ---------- 5. 行级安全（只有登录用户才能读写）----------
 alter table public.categories enable row level security;
 alter table public.records    enable row level security;
 
@@ -78,7 +84,7 @@ create policy "authenticated full access"
   to authenticated
   using (true) with check (true);
 
--- ---------- 5. 实时同步 ----------
+-- ---------- 6. 实时同步 ----------
 alter table public.records    replica identity full;
 alter table public.categories replica identity full;
 
@@ -94,7 +100,7 @@ begin
 exception when duplicate_object then null;
 end $$;
 
--- ---------- 6. 截图存储（私有 bucket，登录后可读写）----------
+-- ---------- 7. 截图存储（私有 bucket，登录后可读写）----------
 insert into storage.buckets (id, name, public)
 values ('screenshots', 'screenshots', false)
 on conflict (id) do nothing;
@@ -120,7 +126,7 @@ create policy "screenshots delete"
   on storage.objects for delete to authenticated
   using (bucket_id = 'screenshots');
 
--- ---------- 7. 初始分类 ----------
+-- ---------- 8. 初始分类 ----------
 insert into public.categories (name, sort_order)
 select v.name, v.ord
 from (values
@@ -134,7 +140,7 @@ where not exists (
   select 1 from public.categories c where lower(btrim(c.name)) = lower(v.name) and c.is_deleted = false
 );
 
--- ---------- 8. 全员可读的数据汇总视图（可选，便于核对）----------
+-- ---------- 9. 数据汇总视图（可选，便于核对）----------
 create or replace view public.record_stats as
 select
   c.id                                                   as category_id,
