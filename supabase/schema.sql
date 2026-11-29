@@ -64,24 +64,24 @@ create trigger records_touch
 
 -- ---------- 4. 权限（登录用户可读写，匿名用户无任何权限）----------
 grant usage on schema public to anon, authenticated;
-grant select, insert, update, delete on public.categories to authenticated;
-grant select, insert, update, delete on public.records    to authenticated;
-grant select on public.record_stats to authenticated;
+grant select, insert, update, delete on public.categories to anon, authenticated;
+grant select, insert, update, delete on public.records    to anon, authenticated;
+grant select on public.record_stats to anon, authenticated;
 
--- ---------- 5. 行级安全（只有登录用户才能读写）----------
+-- ---------- 5. 行级安全（当前为内部公开模式：anon 与登录用户均可读写）----------
 alter table public.categories enable row level security;
 alter table public.records    enable row level security;
 
 drop policy if exists "authenticated full access" on public.categories;
 create policy "authenticated full access"
   on public.categories for all
-  to authenticated
+  to anon, authenticated
   using (true) with check (true);
 
 drop policy if exists "authenticated full access" on public.records;
 create policy "authenticated full access"
   on public.records for all
-  to authenticated
+  to anon, authenticated
   using (true) with check (true);
 
 -- ---------- 6. 实时同步 ----------
@@ -100,7 +100,7 @@ begin
 exception when duplicate_object then null;
 end $$;
 
--- ---------- 7. 截图存储（私有 bucket，登录后可读写）----------
+-- ---------- 7. 截图存储（私有 bucket，通过签名链接访问）----------
 insert into storage.buckets (id, name, public)
 values ('screenshots', 'screenshots', false)
 on conflict (id) do nothing;
@@ -111,19 +111,19 @@ drop policy if exists "screenshots update" on storage.objects;
 drop policy if exists "screenshots delete" on storage.objects;
 
 create policy "screenshots read"
-  on storage.objects for select to authenticated
+  on storage.objects for select to anon, authenticated
   using (bucket_id = 'screenshots');
 
 create policy "screenshots write"
-  on storage.objects for insert to authenticated
+  on storage.objects for insert to anon, authenticated
   with check (bucket_id = 'screenshots');
 
 create policy "screenshots update"
-  on storage.objects for update to authenticated
+  on storage.objects for update to anon, authenticated
   using (bucket_id = 'screenshots') with check (bucket_id = 'screenshots');
 
 create policy "screenshots delete"
-  on storage.objects for delete to authenticated
+  on storage.objects for delete to anon, authenticated
   using (bucket_id = 'screenshots');
 
 -- ---------- 8. 初始分类 ----------

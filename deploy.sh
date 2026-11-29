@@ -13,9 +13,10 @@ VITE_BASE="$BASE_PATH" npm run build
 touch dist/.nojekyll
 
 echo "==> 提交到 $BRANCH"
+rm -rf dist/.git
 cd dist
 git init -q
-git checkout -q -b "$BRANCH"
+git checkout -q -B "$BRANCH"
 git add -A
 git -c user.name="deploy" -c user.email="deploy@local" commit -q -m "deploy: $(date '+%Y-%m-%d %H:%M:%S')"
 git remote add origin "https://github.com/${REPO}.git" 2>/dev/null || git remote set-url origin "https://github.com/${REPO}.git"

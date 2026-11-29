@@ -1,5 +1,4 @@
 import { NavLink, Outlet } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
 
 const NAV = [
@@ -61,7 +60,7 @@ function SyncBadge() {
   );
 }
 
-export default function Layout({ email }: { email: string }) {
+export default function Layout() {
   const navItem = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
       isActive
@@ -89,16 +88,11 @@ export default function Layout({ email }: { email: string }) {
           ))}
         </nav>
         <div className="border-t border-slate-200 p-3">
-          <div className="mb-2 truncate px-2 text-xs text-slate-500" title={email}>
-            {email}
+          <div className="px-2 text-xs leading-relaxed text-slate-400">
+            内部公开访问
+            <br />
+            多人实时同步
           </div>
-          <button
-            type="button"
-            onClick={() => void supabase.auth.signOut()}
-            className="w-full rounded-lg px-3 py-2 text-left text-sm text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
-          >
-            退出登录
-          </button>
         </div>
       </aside>
 
@@ -113,13 +107,6 @@ export default function Layout({ email }: { email: string }) {
           <div className="hidden md:block" />
           <div className="flex items-center gap-3">
             <SyncBadge />
-            <button
-              type="button"
-              onClick={() => void supabase.auth.signOut()}
-              className="text-sm text-slate-500 transition hover:text-slate-900 md:hidden"
-            >
-              退出
-            </button>
           </div>
         </header>
 
