@@ -60,7 +60,7 @@ function StatCard({
 
 export default function Dashboard() {
   const { records, categories, loading } = useData();
-  const [range, setRange] = useState<TimeRange>('7d');
+  const [range, setRange] = useState<TimeRange>('all');
 
   const activeCategories = useMemo(() => categories.filter((c) => !c.is_deleted), [categories]);
 
