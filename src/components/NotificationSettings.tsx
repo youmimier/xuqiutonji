@@ -93,7 +93,16 @@ export default function NotificationSettings() {
 
           <div className="flex items-center justify-between rounded-lg px-1 py-2">
             <div>
-              <div className="text-sm text-slate-700">提示音</div>
+              <div className="flex items-center gap-2 text-sm text-slate-700">
+                提示音
+                <button
+                  type="button"
+                  onClick={() => playChime(true)}
+                  className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] font-normal text-slate-500 transition hover:border-brand-300 hover:text-brand-600"
+                >
+                  试听
+                </button>
+              </div>
               <div className="text-[11px] text-slate-400">有新增需求时响一声</div>
             </div>
             <Toggle on={sound} onClick={toggleSound} label="提示音" />

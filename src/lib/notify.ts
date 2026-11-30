@@ -42,9 +42,9 @@ export async function requestDesktopPermission(): Promise<boolean> {
 
 let audioCtx: AudioContext | null = null;
 
-/** 两声短提示音，不依赖音频文件 */
-export function playChime() {
-  if (!soundEnabled()) return;
+/** 两声短提示音，不依赖音频文件；force 用于试听，忽略总的开关状态 */
+export function playChime(force = false) {
+  if (!force && !soundEnabled()) return;
   try {
     const Ctor =
       window.AudioContext ??
