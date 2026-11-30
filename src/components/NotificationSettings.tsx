@@ -145,6 +145,8 @@ export default function NotificationSettings() {
 
           <p className="mt-1 border-t border-slate-100 px-1 pt-2 text-[11px] leading-relaxed text-slate-400">
             设置只对当前浏览器生效，换电脑需重新设置。
+            <br />
+            版本 {__BUILD_TIME__}
           </p>
         </div>
       )}
