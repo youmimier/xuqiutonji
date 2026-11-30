@@ -7,6 +7,7 @@ import {
   requestDesktopPermission,
   setDesktopEnabled,
   setSoundEnabled,
+  showDesktopNotification,
   soundEnabled,
 } from '../lib/notify';
 
@@ -64,6 +65,15 @@ export default function NotificationSettings() {
     setDesktop(granted);
   }
 
+  async function testDesktop() {
+    const granted = await requestDesktopPermission();
+    setPerm(desktopPermission());
+    if (!granted) return;
+    setDesktopEnabled(true);
+    setDesktop(true);
+    showDesktopNotification('客户需求统计', '测试通知：有新的客户需求记录', true);
+  }
+
   return (
     <div className="relative" ref={boxRef}>
       <button
@@ -110,7 +120,18 @@ export default function NotificationSettings() {
 
           <div className="flex items-center justify-between rounded-lg px-1 py-2">
             <div>
-              <div className="text-sm text-slate-700">桌面通知</div>
+              <div className="flex items-center gap-2 text-sm text-slate-700">
+                桌面通知
+                {desktopSupported() && perm !== 'denied' && (
+                  <button
+                    type="button"
+                    onClick={() => void testDesktop()}
+                    className="rounded border border-slate-200 px-1.5 py-0.5 text-[11px] font-normal text-slate-500 transition hover:border-brand-300 hover:text-brand-600"
+                  >
+                    测试
+                  </button>
+                )}
+              </div>
               <div className="text-[11px] text-slate-400">
                 {!desktopSupported()
                   ? '当前浏览器不支持'

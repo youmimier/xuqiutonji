@@ -74,11 +74,11 @@ export function playChime(force = false) {
   }
 }
 
-/** 页面在后台时才弹系统通知，避免和页面内提醒重复 */
-export function showDesktopNotification(title: string, body: string) {
-  if (!desktopEnabled() || !desktopSupported()) return;
+/** 页面在后台时才弹系统通知，避免和页面内提醒重复；force 用于手动测试 */
+export function showDesktopNotification(title: string, body: string, force = false) {
+  if (!desktopSupported()) return;
   if (Notification.permission !== 'granted') return;
-  if (!document.hidden) return;
+  if (!force && (!desktopEnabled() || !document.hidden)) return;
   try {
     new Notification(title, { body, tag: 'xuqiu-record' });
   } catch {
