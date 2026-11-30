@@ -7,6 +7,7 @@ const RANGES: TimeRange[] = ['today', '7d', '30d', 'all'];
 
 // 分类较多时也能互相区分：色相拉开，而非同色深浅
 const PALETTE = [
+
   '#2563eb', // 蓝
   '#f97316', // 橙
   '#10b981', // 绿
@@ -18,6 +19,17 @@ const PALETTE = [
   '#6366f1', // 靛
   '#f59e0b', // 琥珀
 ];
+
+/**
+ * 前 10 个分类用挑好的色值；再多时按黄金角在色环上均匀取色，
+ * 保证第 11、12 个分类也不会和前面撞色。
+ */
+function categoryColor(index: number): string {
+  if (index < PALETTE.length) return PALETTE[index];
+  const hue = Math.round((index * 137.508) % 360);
+  const light = index % 2 === 0 ? 48 : 60;
+  return `hsl(${hue} 66% ${light}%)`;
+}
 
 function rangeStart(range: TimeRange): Date | null {
   const now = new Date();
@@ -77,7 +89,7 @@ export default function Dashboard() {
       (a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at),
     );
     const map = new Map<string, string>();
-    ordered.forEach((c, i) => map.set(c.id, PALETTE[i % PALETTE.length]));
+    ordered.forEach((c, i) => map.set(c.id, categoryColor(i)));
     return map;
   }, [categories]);
 
@@ -133,9 +145,11 @@ export default function Dashboard() {
           `${p.name}<br/>数量：${p.value}（${p.percent}%）`,
       },
       legend: {
+        type: 'scroll',
         orient: 'vertical',
         right: 0,
         top: 'middle',
+        height: '88%',
         icon: 'circle',
         itemWidth: 8,
         itemHeight: 8,
@@ -213,7 +227,7 @@ export default function Dashboard() {
                 borderRadius: [0, 4, 4, 0],
                 // 需求最多的类型：加阴影描边突出，颜色仍与其他图保持一致
                 shadowBlur: isTop ? 12 : 0,
-                shadowColor: isTop ? `${d.color}66` : 'transparent',
+                shadowColor: isTop ? 'rgba(15, 23, 42, 0.22)' : 'transparent',
               },
             };
           }),
@@ -286,7 +300,7 @@ export default function Dashboard() {
               <h2 className="text-sm font-semibold text-slate-900">客户需求类型占比</h2>
               <span className="text-xs text-slate-400">共 {scoped.length} 条</span>
             </div>
-            <EChart option={pieOption} height={320} />
+            <EChart option={pieOption} height={Math.max(320, distribution.length * 38)} />
           </section>
 
           <section className="card p-5">
@@ -294,7 +308,7 @@ export default function Dashboard() {
               <h2 className="text-sm font-semibold text-slate-900">各类需求数量排名</h2>
               <span className="text-xs text-slate-400">由高到低</span>
             </div>
-            <EChart option={barOption} height={320} />
+            <EChart option={barOption} height={Math.max(320, distribution.length * 38)} />
           </section>
         </div>
       )}
