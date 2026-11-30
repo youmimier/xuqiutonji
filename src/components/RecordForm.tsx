@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import Modal from './Modal';
 import Screenshot from './Screenshot';
 import { supabase, uploadScreenshot, todayISO } from '../lib/supabase';
+import { markLocalWrite, unmarkLocalWrite } from '../lib/localWrites';
 import { useData } from '../lib/store';
 import {
   RESULT_LABEL,
@@ -86,9 +87,18 @@ export default function RecordForm({
       description: form.description.trim(),
       remark: form.remark.trim(),
     };
-    const { error: err } = record
-      ? await supabase.from('records').update(payload).eq('id', record.id)
-      : await supabase.from('records').insert(payload);
+    let err = null;
+    if (record) {
+      const res = await supabase.from('records').update(payload).eq('id', record.id);
+      err = res.error;
+    } else {
+      // 先登记 id，实时推回来时就能认出「这条是我自己提交的」
+      const id = crypto.randomUUID();
+      markLocalWrite(id);
+      const res = await supabase.from('records').insert({ ...payload, id });
+      err = res.error;
+      if (err) unmarkLocalWrite(id);
+    }
     setSaving(false);
 
     if (err) {

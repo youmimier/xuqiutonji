@@ -9,7 +9,18 @@ import {
   type ReactNode,
 } from 'react';
 import { supabase, isSupabaseConfigured } from './supabase';
+import { consumeLocalWrite } from './localWrites';
 import type { Category, RecordRow } from './types';
+
+export interface Notice {
+  key: string;
+  recordId: string;
+  mine: boolean;
+  account: string;
+  categoryName: string;
+  description: string;
+  at: number;
+}
 
 interface DataState {
   categories: Category[];
@@ -18,6 +29,10 @@ interface DataState {
   error: string | null;
   refresh: () => Promise<void>;
   lastSync: number | null;
+  notices: Notice[];
+  unread: number;
+  dismissNotice: (key: string) => void;
+  clearUnread: () => void;
 }
 
 const DataContext = createContext<DataState | null>(null);
@@ -28,9 +43,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastSync, setLastSync] = useState<number | null>(null);
+  const [notices, setNotices] = useState<Notice[]>([]);
+  const [unread, setUnread] = useState(0);
+
   const inFlight = useRef(false);
   const pending = useRef(false);
   const timer = useRef<number | null>(null);
+  const categoriesRef = useRef<Category[]>([]);
+
+  useEffect(() => {
+    categoriesRef.current = categories;
+  }, [categories]);
 
   const load = useCallback(async () => {
     // 同一时刻只允许一个请求在飞；期间到来的变更合并到下一轮
@@ -70,6 +93,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }, 250);
   }, [load]);
 
+  const handleInsert = useCallback(
+    (row: RecordRow) => {
+      const mine = consumeLocalWrite(row.id);
+      const category = categoriesRef.current.find((c) => c.id === row.category_id);
+      const notice: Notice = {
+        key: `${row.id}-${Date.now()}`,
+        recordId: row.id,
+        mine,
+        account: row.customer_account?.trim() || '无账号客户',
+        categoryName: category ? (category.is_deleted ? `${category.name}（已停用）` : category.name) : '未知分类',
+        description: row.description || '',
+        at: Date.now(),
+      };
+      setNotices((prev) => [notice, ...prev].slice(0, 4));
+      if (!mine) setUnread((n) => n + 1);
+      scheduleRefresh();
+    },
+    [scheduleRefresh],
+  );
+
+  const dismissNotice = useCallback((key: string) => {
+    setNotices((prev) => prev.filter((n) => n.key !== key));
+  }, []);
+
+  const clearUnread = useCallback(() => setUnread(0), []);
+
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setLoading(false);
@@ -79,7 +128,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
     const channel = supabase
       .channel('xuqiu-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'records' }, scheduleRefresh)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'records' }, (p) =>
+        handleInsert(p.new as RecordRow),
+      )
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'records' }, scheduleRefresh)
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'records' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleRefresh)
       .subscribe();
 
@@ -87,11 +140,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (timer.current) window.clearTimeout(timer.current);
       void supabase.removeChannel(channel);
     };
-  }, [load, scheduleRefresh]);
+  }, [load, scheduleRefresh, handleInsert]);
 
   const value = useMemo<DataState>(
-    () => ({ categories, records, loading, error, refresh: load, lastSync }),
-    [categories, records, loading, error, load, lastSync],
+    () => ({
+      categories,
+      records,
+      loading,
+      error,
+      refresh: load,
+      lastSync,
+      notices,
+      unread,
+      dismissNotice,
+      clearUnread,
+    }),
+    [categories, records, loading, error, load, lastSync, notices, unread, dismissNotice, clearUnread],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

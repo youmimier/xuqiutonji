@@ -1,5 +1,7 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useData } from '../lib/store';
+import Notifications from './Notifications';
 
 const NAV = [
   {
@@ -61,6 +63,19 @@ function SyncBadge() {
 }
 
 export default function Layout() {
+  const { unread, clearUnread } = useData();
+  const location = useLocation();
+
+  // 打开「需求记录」即视为已读
+  useEffect(() => {
+    if (location.pathname === '/records') clearUnread();
+  }, [location.pathname, clearUnread]);
+
+  // 标签页标题带上未读数，切到别的标签也能看到有新数据
+  useEffect(() => {
+    document.title = unread > 0 ? `(${unread}) 客户需求统计` : '客户需求统计';
+  }, [unread]);
+
   const navItem = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
       isActive
@@ -84,6 +99,11 @@ export default function Layout() {
                 {item.icon}
               </svg>
               {item.label}
+              {item.to === '/records' && unread > 0 && (
+                <span className="ml-auto rounded-full bg-rose-500 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                  {unread > 99 ? '99+' : unread}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -123,6 +143,9 @@ export default function Layout() {
               }
             >
               {item.label}
+              {item.to === '/records' && unread > 0 && (
+                <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-rose-500 align-middle" />
+              )}
             </NavLink>
           ))}
         </nav>
@@ -131,6 +154,8 @@ export default function Layout() {
           <Outlet />
         </main>
       </div>
+
+      <Notifications />
     </div>
   );
 }
