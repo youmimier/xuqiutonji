@@ -137,7 +137,7 @@ export default function NotificationSettings() {
                   ? '当前浏览器不支持'
                   : perm === 'denied'
                     ? '已被浏览器拦截，需在地址栏左侧手动允许'
-                    : '切到其他窗口时也能弹出提醒'}
+                    : '有新需求时弹出系统通知，前台后台都会弹'}
               </div>
             </div>
             <Toggle on={desktop} onClick={() => void toggleDesktop} label="桌面通知" />
