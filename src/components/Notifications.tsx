@@ -86,9 +86,16 @@ export default function Notifications() {
     const fresh = notices.filter((n) => !seen.current.has(n.key));
     if (fresh.length === 0) return;
     fresh.forEach((n) => seen.current.add(n.key));
-    const latest = fresh[0];
     playChime();
-    showDesktopNotification(latest.title, `${latest.account} · ${latest.categoryName}`);
+    // 系统通知只针对别人新增的记录，自己刚保存的不再打扰
+    const incoming = fresh.filter((n) => !n.mine);
+    if (incoming.length > 0) {
+      const latest = incoming[0];
+      showDesktopNotification(
+        latest.title,
+        `${latest.account} · ${latest.categoryName}`,
+      );
+    }
   }, [notices]);
 
   // 每条提醒单独计时，到点自动收起
