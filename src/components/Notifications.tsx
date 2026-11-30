@@ -1,6 +1,7 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useData, type Notice } from '../lib/store';
+import { playChime, showDesktopNotification } from '../lib/notify';
 
 const LIFETIME = { other: 8000, mine: 5000 };
 
@@ -44,7 +45,7 @@ function Toast({ notice, onClose }: { notice: Notice; onClose: () => void }) {
         >
           <div className="flex items-center gap-1.5">
             <span className={`text-sm font-semibold ${notice.mine ? 'text-emerald-700' : 'text-slate-900'}`}>
-              {notice.mine ? '已新增需求' : '有新需求'}
+              {notice.title}
             </span>
             {!notice.mine && (
               <span className="rounded bg-brand-600 px-1 py-px text-[10px] font-medium text-white">新</span>
@@ -78,6 +79,17 @@ function Toast({ notice, onClose }: { notice: Notice; onClose: () => void }) {
 
 export default function Notifications() {
   const { notices, dismissNotice } = useData();
+  const seen = useRef<Set<string>>(new Set());
+
+  // 新提醒出现时响一声；页面在后台时同时发系统通知
+  useEffect(() => {
+    const fresh = notices.filter((n) => !seen.current.has(n.key));
+    if (fresh.length === 0) return;
+    fresh.forEach((n) => seen.current.add(n.key));
+    const latest = fresh[0];
+    playChime();
+    showDesktopNotification(latest.title, `${latest.account} · ${latest.categoryName}`);
+  }, [notices]);
 
   // 每条提醒单独计时，到点自动收起
   useEffect(() => {

@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useData } from '../lib/store';
 import Notifications from './Notifications';
+import NotificationSettings from './NotificationSettings';
 
 const NAV = [
   {
@@ -127,6 +128,7 @@ export default function Layout() {
           <div className="hidden md:block" />
           <div className="flex items-center gap-3">
             <SyncBadge />
+            <NotificationSettings />
           </div>
         </header>
 

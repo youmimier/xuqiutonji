@@ -30,7 +30,7 @@ export default function RecordForm({
   record: RecordRow | null;
   onClose: () => void;
 }) {
-  const { categories } = useData();
+  const { categories, pushNotice } = useData();
   const [form, setForm] = useState<RecordInput>(() => emptyForm());
   const [initFor, setInitFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,16 +88,17 @@ export default function RecordForm({
       remark: form.remark.trim(),
     };
     let err = null;
+    let savedId = record?.id ?? '';
     if (record) {
       const res = await supabase.from('records').update(payload).eq('id', record.id);
       err = res.error;
     } else {
       // 先登记 id，实时推回来时就能认出「这条是我自己提交的」
-      const id = crypto.randomUUID();
-      markLocalWrite(id);
-      const res = await supabase.from('records').insert({ ...payload, id });
+      savedId = crypto.randomUUID();
+      markLocalWrite(savedId);
+      const res = await supabase.from('records').insert({ ...payload, id: savedId });
       err = res.error;
-      if (err) unmarkLocalWrite(id);
+      if (err) unmarkLocalWrite(savedId);
     }
     setSaving(false);
 
@@ -105,6 +106,15 @@ export default function RecordForm({
       setError(err.message);
       return;
     }
+
+    // 保存成功立即提示，不依赖实时推送是否及时
+    pushNotice({
+      title: record ? '已更新需求' : '已新增需求',
+      account: payload.customer_account || '无账号客户',
+      categoryName: categories.find((c) => c.id === form.category_id)?.name ?? '未知分类',
+      description: payload.description,
+      recordId: savedId,
+    });
     onClose();
   }
 

@@ -16,10 +16,19 @@ export interface Notice {
   key: string;
   recordId: string;
   mine: boolean;
+  title: string;
   account: string;
   categoryName: string;
   description: string;
   at: number;
+}
+
+export interface NoticeInput {
+  title: string;
+  account: string;
+  categoryName: string;
+  description: string;
+  recordId?: string;
 }
 
 interface DataState {
@@ -33,6 +42,7 @@ interface DataState {
   unread: number;
   dismissNotice: (key: string) => void;
   clearUnread: () => void;
+  pushNotice: (input: NoticeInput) => void;
 }
 
 const DataContext = createContext<DataState | null>(null);
@@ -93,21 +103,44 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }, 250);
   }, [load]);
 
+  /** 本页面自己的操作结果，保存成功后立即提示，不依赖实时推送 */
+  const pushNotice = useCallback((input: NoticeInput) => {
+    const notice: Notice = {
+      key: `${input.recordId ?? 'local'}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      recordId: input.recordId ?? '',
+      mine: true,
+      title: input.title,
+      account: input.account,
+      categoryName: input.categoryName,
+      description: input.description,
+      at: Date.now(),
+    };
+    setNotices((prev) => [notice, ...prev].slice(0, 4));
+  }, []);
+
   const handleInsert = useCallback(
     (row: RecordRow) => {
       const mine = consumeLocalWrite(row.id);
-      const category = categoriesRef.current.find((c) => c.id === row.category_id);
-      const notice: Notice = {
-        key: `${row.id}-${Date.now()}`,
-        recordId: row.id,
-        mine,
-        account: row.customer_account?.trim() || '无账号客户',
-        categoryName: category ? (category.is_deleted ? `${category.name}（已停用）` : category.name) : '未知分类',
-        description: row.description || '',
-        at: Date.now(),
-      };
-      setNotices((prev) => [notice, ...prev].slice(0, 4));
-      if (!mine) setUnread((n) => n + 1);
+      // 自己刚保存的已经在保存时提示过了，这里只处理别人新增的
+      if (!mine) {
+        const category = categoriesRef.current.find((c) => c.id === row.category_id);
+        const notice: Notice = {
+          key: `${row.id}-${Date.now()}`,
+          recordId: row.id,
+          mine: false,
+          title: '有新需求',
+          account: row.customer_account?.trim() || '无账号客户',
+          categoryName: category
+            ? category.is_deleted
+              ? `${category.name}（已停用）`
+              : category.name
+            : '未知分类',
+          description: row.description || '',
+          at: Date.now(),
+        };
+        setNotices((prev) => [notice, ...prev].slice(0, 4));
+        setUnread((n) => n + 1);
+      }
       scheduleRefresh();
     },
     [scheduleRefresh],
@@ -154,8 +187,21 @@ export function DataProvider({ children }: { children: ReactNode }) {
       unread,
       dismissNotice,
       clearUnread,
+      pushNotice,
     }),
-    [categories, records, loading, error, load, lastSync, notices, unread, dismissNotice, clearUnread],
+    [
+      categories,
+      records,
+      loading,
+      error,
+      load,
+      lastSync,
+      notices,
+      unread,
+      dismissNotice,
+      clearUnread,
+      pushNotice,
+    ],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;
