@@ -34,10 +34,21 @@ export default function Records() {
     return map;
   }, [categories]);
 
+  // 下拉选项来自现有记录，按拼音排序，空账号单独归为「无账号」
+  const accounts = useMemo(() => {
+    const set = new Set<string>();
+    for (const r of records) {
+      const a = r.customer_account.trim();
+      if (a) set.add(a);
+    }
+    return [...set].sort((a, b) => a.localeCompare(b, 'zh-Hans-CN'));
+  }, [records]);
+
   const filtered = useMemo(() => {
-    const keyword = account.trim().toLowerCase();
     return records.filter((r) => {
-      if (keyword && !r.customer_account.toLowerCase().includes(keyword)) return false;
+      if (account === '__none__') {
+        if (r.customer_account.trim()) return false;
+      } else if (account && r.customer_account !== account) return false;
       if (from && r.record_date < from) return false;
       if (to && r.record_date > to) return false;
       if (categoryId && r.category_id !== categoryId) return false;
@@ -115,16 +126,23 @@ export default function Records() {
             <label className="label" htmlFor="f-account">
               客户账号
             </label>
-            <input
+            <select
               id="f-account"
               className="input"
-              placeholder="搜索账号"
               value={account}
               onChange={(e) => {
                 setAccount(e.target.value);
                 setPage(1);
               }}
-            />
+            >
+              <option value="">全部账号（{accounts.length}）</option>
+              <option value="__none__">无账号</option>
+              {accounts.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <label className="label" htmlFor="f-category">
