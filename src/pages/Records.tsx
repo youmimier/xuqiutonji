@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import AccountFilter from '../components/AccountFilter';
 import Modal from '../components/Modal';
 import RecordForm from '../components/RecordForm';
 import Screenshot from '../components/Screenshot';
@@ -48,7 +49,9 @@ export default function Records() {
     return records.filter((r) => {
       if (account === '__none__') {
         if (r.customer_account.trim()) return false;
-      } else if (account && r.customer_account !== account) return false;
+      } else if (account && !r.customer_account.toLowerCase().includes(account.toLowerCase())) {
+        return false;
+      }
       if (from && r.record_date < from) return false;
       if (to && r.record_date > to) return false;
       if (categoryId && r.category_id !== categoryId) return false;
@@ -126,23 +129,20 @@ export default function Records() {
             <label className="label" htmlFor="f-account">
               客户账号
             </label>
-            <select
+            <AccountFilter
               id="f-account"
-              className="input"
               value={account}
-              onChange={(e) => {
-                setAccount(e.target.value);
+              placeholder={`全部账号（${accounts.length}）`}
+              options={[
+                { value: '', label: '全部账号' },
+                { value: '__none__', label: '无账号' },
+                ...accounts.map((a) => ({ value: a, label: a })),
+              ]}
+              onChange={(v) => {
+                setAccount(v);
                 setPage(1);
               }}
-            >
-              <option value="">全部账号（{accounts.length}）</option>
-              <option value="__none__">无账号</option>
-              {accounts.map((a) => (
-                <option key={a} value={a}>
-                  {a}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           <div>
             <label className="label" htmlFor="f-category">
