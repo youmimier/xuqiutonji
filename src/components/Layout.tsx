@@ -168,7 +168,7 @@ export default function Layout() {
   }, [unread]);
 
   const navItem = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition ${
+    `flex min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition ${
       isActive
         ? 'bg-brand-50 text-brand-700'
         : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -211,7 +211,7 @@ export default function Layout() {
                     )}
                     {item.to === '/sourcing' && gapCount > 0 && (
                       <span
-                        className="ml-auto rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800"
+                        className="ml-auto shrink-0 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold leading-none text-amber-800"
                         title={`${gapCount} 个验证码类型存在未满足的供应缺口`}
                       >
                         {gapCount}缺口

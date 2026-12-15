@@ -18,13 +18,13 @@ export default function CurrencyBar() {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+      <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs">
         <button
           type="button"
           onClick={() => setDisplayCurrency('CNY')}
           className={`rounded-md px-2.5 py-1 font-medium transition ${
             displayCurrency === 'CNY'
-              ? 'bg-white text-brand-700 shadow-sm'
+              ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200/80'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
@@ -35,7 +35,7 @@ export default function CurrencyBar() {
           onClick={() => setDisplayCurrency('USD')}
           className={`rounded-md px-2.5 py-1 font-medium transition ${
             displayCurrency === 'USD'
-              ? 'bg-white text-brand-700 shadow-sm'
+              ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200/80'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >

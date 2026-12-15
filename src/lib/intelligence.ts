@@ -697,16 +697,17 @@ export function buildExecutiveSummary(
       .filter((v) => v.vendor.id !== primaryPick?.vendor.id && v.avgConvertedPrice !== null)
       .sort((a, b) => (a.avgConvertedPrice ?? 999) - (b.avgConvertedPrice ?? 999))[0] ?? null;
 
+  const backupCandidates = activeRanking.filter(
+    (v) => v.vendor.id !== primaryPick?.vendor.id && v.vendor.id !== costSaverPick?.vendor.id,
+  );
+  const explicitBackups = backupCandidates
+    .filter((v) => v.vendor.status === 'backup')
+    .sort((a, b) => b.usableCapabilities.length - a.usableCapabilities.length || b.score.total - a.score.total);
   const backupPick =
-    activeRanking.find(
-      (v) =>
-        v.vendor.id !== primaryPick?.vendor.id &&
-        v.vendor.id !== costSaverPick?.vendor.id &&
-        (v.vendor.status === 'backup' || v.usableCapabilities.length >= 5),
-    ) ??
-    activeRanking.find(
-      (v) => v.vendor.id !== primaryPick?.vendor.id && v.vendor.id !== costSaverPick?.vendor.id,
-    ) ??
+    explicitBackups[0] ??
+    [...backupCandidates].sort(
+      (a, b) => b.usableCapabilities.length - a.usableCapabilities.length || b.score.total - a.score.total,
+    )[0] ??
     null;
 
   return {

@@ -555,7 +555,7 @@ export default function Dashboard() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs">
             {RANGES.map((r) => (
               <button
                 key={r}
@@ -563,7 +563,7 @@ export default function Dashboard() {
                 onClick={() => setRange(r)}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   range === r
-                    ? 'bg-white text-brand-700 shadow-sm'
+                    ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200/80'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -576,12 +576,12 @@ export default function Dashboard() {
       </div>
 
       {/* 核心决策结论卡（给领导 3 秒看懂结论） */}
-      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-brand-950 p-6 text-white shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
+      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 p-5 text-white shadow-md ring-1 ring-slate-800 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
           <div className="flex items-center gap-2">
             <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-brand-200">
-              核心选型结论摘要 · Executive Summary
+            <span className="text-xs font-semibold uppercase tracking-wider text-blue-200">
+              核心选型结论摘要 · EXECUTIVE SUMMARY
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -591,10 +591,10 @@ export default function Dashboard() {
                 key={v.k}
                 type="button"
                 onClick={() => setMonthlyK(v.k)}
-                className={`rounded-md px-2 py-0.5 font-medium transition ${
+                className={`rounded-md px-2.5 py-1 font-medium transition ${
                   monthlyK === v.k
-                    ? 'bg-brand-500 text-white'
-                    : 'bg-white/10 text-slate-300 hover:bg-white/20'
+                    ? 'bg-blue-500 text-white shadow-sm'
+                    : 'bg-white/10 text-slate-300 hover:bg-white/15'
                 }`}
               >
                 {v.label}
@@ -604,95 +604,127 @@ export default function Dashboard() {
         </div>
 
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="rounded-xl bg-white/5 p-4 ring-1 ring-white/10">
-            <div className="text-xs font-medium text-brand-200">01 · 需求覆盖与缺口诊断</div>
-            <div className="mt-2 text-sm leading-relaxed text-slate-100">
-              当前统计 <strong className="text-white">{exec.totalDemands} 条</strong>客户需求（覆盖{' '}
-              <strong className="text-white">{exec.activeCategoryCount} 类</strong>验证码），其中前三大需求
-              {exec.top3Categories.length > 0 && (
-                <>
-                  （{exec.top3Categories.map((c) => c.category.name).join('、')}）占比{' '}
-                  <strong className="text-emerald-300">{exec.top3SharePct}%</strong>
-                </>
-              )}
-              。市场上已有成熟上游直接覆盖{' '}
-              <strong className="text-emerald-300">
-                {exec.solvablePct}%（{exec.solvableDemands} 条）
-              </strong>
-              ；
+          <div className="flex flex-col justify-between rounded-xl bg-slate-800/60 p-4 ring-1 ring-white/10">
+            <div>
+              <div className="text-xs font-medium text-blue-300">01 · 需求覆盖与缺口诊断</div>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <span className="text-2xl font-bold tabular-nums text-emerald-400">
+                  {exec.solvablePct}%
+                </span>
+                <span className="text-xs text-slate-300">
+                  需求可由成熟上游直接解决（{exec.solvableDemands}/{exec.totalDemands} 条）
+                </span>
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                前三大需求
+                {exec.top3Categories.length > 0 && (
+                  <>
+                    （{exec.top3Categories.map((c) => c.category.name).join('、')}）合计占比{' '}
+                    <strong className="text-white">{exec.top3SharePct}%</strong>
+                  </>
+                )}
+                。
+              </p>
+            </div>
+            <div className="mt-3 border-t border-white/10 pt-2.5 text-xs">
               {exec.gapCategories.length > 0 ? (
-                <>
-                  仅{' '}
-                  <strong className="text-rose-300">
-                    {exec.gapCategories.map((g) => g.category.name).join('、')}
-                  </strong>{' '}
-                  属市场空白，需专项评估。
-                </>
+                <div className="flex flex-wrap items-center gap-1.5 text-slate-300">
+                  <span>供应空白：</span>
+                  {exec.gapCategories.map((g) => (
+                    <span
+                      key={g.category.id}
+                      className="rounded bg-rose-500/20 px-1.5 py-0.5 text-[11px] font-medium text-rose-300 ring-1 ring-rose-400/30"
+                    >
+                      {g.category.name} ({g.totalDemands}条)
+                    </span>
+                  ))}
+                </div>
               ) : (
-                '全部需求均已有上游候选方案。'
+                <span className="text-emerald-300">全部需求类型均已有上游候选方案</span>
               )}
             </div>
           </div>
 
-          <div className="rounded-xl bg-white/5 p-4 ring-1 ring-white/10">
-            <div className="text-xs font-medium text-brand-200">02 · 推荐引入组合策略</div>
-            <div className="mt-2 space-y-1.5 text-sm text-slate-100">
+          <div className="flex flex-col justify-between rounded-xl bg-slate-800/60 p-4 ring-1 ring-white/10">
+            <div className="text-xs font-medium text-blue-300">02 · 推荐引入组合策略</div>
+            <div className="mt-2.5 space-y-2.5">
               {exec.primaryPick && (
-                <div>
-                  <span className="mr-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                    主力首选
-                  </span>
-                  <strong className="text-white">{exec.primaryPick.vendor.name}</strong>
-                  <span className="ml-1.5 text-xs text-slate-300">
-                    覆盖 {exec.primaryPick.totalDemandCoveragePct}% 需求 · 稳{' '}
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                      主力首选
+                    </span>
+                    <strong className="truncate text-sm text-white">
+                      {exec.primaryPick.vendor.name}
+                    </strong>
+                  </div>
+                  <span className="shrink-0 tabular-nums text-slate-300">
+                    覆 {exec.primaryPick.totalDemandCoveragePct}% · 稳{' '}
                     {exec.primaryPick.avgSuccessRate ?? '—'}%
                   </span>
                 </div>
               )}
               {exec.costSaverPick && (
-                <div>
-                  <span className="mr-1.5 rounded bg-brand-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-brand-200">
-                    降本主力
-                  </span>
-                  <strong className="text-white">{exec.costSaverPick.vendor.name}</strong>
-                  <span className="ml-1.5 text-xs text-slate-300">
-                    均价 {formatPrice(exec.costSaverPick.avgConvertedPrice, displayCurrency)}/千次 · 覆盖{' '}
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="shrink-0 rounded bg-blue-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-blue-200">
+                      降本主力
+                    </span>
+                    <strong className="truncate text-sm text-white">
+                      {exec.costSaverPick.vendor.name}
+                    </strong>
+                  </div>
+                  <span className="shrink-0 tabular-nums text-slate-300">
+                    {formatPrice(exec.costSaverPick.avgConvertedPrice, displayCurrency)}/千次 · 覆{' '}
                     {exec.costSaverPick.totalDemandCoveragePct}%
                   </span>
                 </div>
               )}
               {exec.backupPick && (
-                <div>
-                  <span className="mr-1.5 rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold text-slate-200">
-                    兜底灾备
-                  </span>
-                  <strong className="text-white">{exec.backupPick.vendor.name}</strong>
-                  <span className="ml-1.5 text-xs text-slate-300">
-                    覆盖 {exec.backupPick.usableCapabilities.length} 类长尾异形验证
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="shrink-0 rounded bg-white/15 px-1.5 py-0.5 text-[11px] font-semibold text-slate-200">
+                      兜底灾备
+                    </span>
+                    <strong className="truncate text-sm text-white">
+                      {exec.backupPick.vendor.name}
+                    </strong>
+                  </div>
+                  <span className="shrink-0 tabular-nums text-slate-300">
+                    覆盖 {exec.backupPick.usableCapabilities.length} 类长尾异形
                   </span>
                 </div>
               )}
             </div>
+            <div className="mt-3 border-t border-white/10 pt-2.5 text-[11px] text-slate-400">
+              按验证码类型分流路由，兼顾高稳定性与最低成本
+            </div>
           </div>
 
-          <div className="rounded-xl bg-white/5 p-4 ring-1 ring-white/10">
-            <div className="text-xs font-medium text-brand-200">03 · 组合路由成本收益</div>
-            <div className="mt-2 flex items-baseline gap-2">
-              <span className="text-2xl font-bold tabular-nums text-emerald-300">
-                {formatPrice(exec.optimalComboEffectivePer1k, displayCurrency)}
-              </span>
-              <span className="text-xs text-slate-300">/ 千次有效成功（按公司真实需求加权）</span>
+          <div className="flex flex-col justify-between rounded-xl bg-slate-800/60 p-4 ring-1 ring-white/10">
+            <div>
+              <div className="text-xs font-medium text-blue-300">03 · 组合路由成本收益</div>
+              <div className="mt-2.5 flex items-baseline gap-2">
+                <span className="text-2xl font-bold tabular-nums text-emerald-400">
+                  {formatPrice(exec.optimalComboEffectivePer1k, displayCurrency)}
+                </span>
+                <span className="text-xs text-slate-300">/ 千次有效成功（加权）</span>
+              </div>
+              <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
+                <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-medium text-emerald-300">
+                  较单一高价省 {exec.savingsPctVsHigh}%
+                </span>
+                <span className="rounded bg-white/10 px-2 py-0.5 font-medium text-slate-200">
+                  较市场均价省 {exec.savingsPctVsAvg}%
+                </span>
+              </div>
             </div>
-            <div className="mt-2 text-xs leading-relaxed text-slate-300">
-              相比单一高价平台可降本{' '}
-              <strong className="text-emerald-300">{exec.savingsPctVsHigh}%</strong>（较市场均价省{' '}
-              <strong className="text-white">{exec.savingsPctVsAvg}%</strong>）。按{' '}
-              <strong className="text-white">{(monthlyK / 10).toFixed(0)}万次/月</strong> 测算，
-              年化预计节省{' '}
-              <strong className="text-emerald-300">
+            <div className="mt-3 border-t border-white/10 pt-2.5 text-xs text-slate-300">
+              按 <strong className="text-white">{(monthlyK / 10).toFixed(0)}万次/月</strong>{' '}
+              规模测算，年化预计节省{' '}
+              <strong className="text-sm font-bold text-emerald-400">
                 {formatMoney(annualSavings, displayCurrency)}
               </strong>
-              。
             </div>
           </div>
         </div>
