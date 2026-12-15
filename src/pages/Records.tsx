@@ -1,20 +1,34 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import AccountFilter from '../components/AccountFilter';
 import Modal from '../components/Modal';
 import RecordForm from '../components/RecordForm';
 import Screenshot from '../components/Screenshot';
 import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
+import { buildCategoryInsights, formatPrice } from '../lib/intelligence';
 import { RESULT_LABEL, RESULT_STYLE, type RecordRow, type ResultType } from '../lib/types';
 
 const PAGE_SIZE = 15;
 
 export default function Records() {
-  const { records, categories, loading } = useData();
+  const {
+    records,
+    categories,
+    vendors,
+    capabilities,
+    supplyReady,
+    displayCurrency,
+    usdToCny,
+    loading,
+  } = useData();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const urlCategory = searchParams.get('category') ?? '';
+
   const [account, setAccount] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  const [categoryId, setCategoryId] = useState(urlCategory);
   const [result, setResult] = useState<'' | ResultType>('');
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<RecordRow | null>(null);
@@ -22,6 +36,34 @@ export default function Records() {
   const [deleting, setDeleting] = useState<RecordRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (urlCategory && urlCategory !== categoryId) {
+      setCategoryId(urlCategory);
+      setPage(1);
+    }
+  }, [urlCategory]);
+
+  const supplyByCat = useMemo(() => {
+    const map = new Map<string, { count: number; lowestPrice: number | null }>();
+    if (!supplyReady) return map;
+    const activeVendors = vendors.filter((v) => !v.is_archived);
+    const insights = buildCategoryInsights(
+      categories,
+      records,
+      activeVendors,
+      capabilities,
+      displayCurrency,
+      usdToCny,
+    );
+    for (const i of insights) {
+      map.set(i.category.id, {
+        count: i.usableCapabilities.length,
+        lowestPrice: i.lowestPrice,
+      });
+    }
+    return map;
+  }, [supplyReady, categories, records, vendors, capabilities, displayCurrency, usdToCny]);
 
   const categoryName = useMemo(() => {
     const map = new Map<string, string>();
@@ -73,6 +115,7 @@ export default function Records() {
     setCategoryId('');
     setResult('');
     setPage(1);
+    if (urlCategory) setSearchParams({});
   }
 
   function openNew() {
@@ -264,10 +307,36 @@ export default function Records() {
                     {r.customer_account || <span className="font-normal text-slate-400">无账号</span>}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
-                      {categoryName.get(r.category_id) ?? '未知分类'}
-                      {categoryDeleted.get(r.category_id) ? '（已停用）' : ''}
-                    </span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-700">
+                        {categoryName.get(r.category_id) ?? '未知分类'}
+                        {categoryDeleted.get(r.category_id) ? '（已停用）' : ''}
+                      </span>
+                      {supplyReady && (() => {
+                        const sup = supplyByCat.get(r.category_id);
+                        const cnt = sup?.count ?? 0;
+                        return (
+                          <Link
+                            to={`/sourcing?category=${r.category_id}`}
+                            className={`text-[11px] hover:underline ${
+                              cnt > 0
+                                ? 'text-brand-600'
+                                : r.result !== 'supported'
+                                  ? 'font-medium text-rose-600'
+                                  : 'text-slate-400'
+                            }`}
+                          >
+                            {cnt > 0
+                              ? `${cnt}家上游${
+                                  sup?.lowestPrice !== null && sup?.lowestPrice !== undefined
+                                    ? ` · ${formatPrice(sup.lowestPrice, displayCurrency)}起`
+                                    : ''
+                                }`
+                              : '暂无上游 · 去寻源'}
+                          </Link>
+                        );
+                      })()}
+                    </div>
                   </td>
                   <td className="max-w-[260px] px-4 py-3 text-slate-600">
                     <div className="line-clamp-2" title={r.description}>

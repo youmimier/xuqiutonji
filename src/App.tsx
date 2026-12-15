@@ -5,6 +5,9 @@ import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Records from './pages/Records';
 import Categories from './pages/Categories';
+import Sourcing from './pages/Sourcing';
+import Vendors from './pages/Vendors';
+import Benchmarks from './pages/Benchmarks';
 
 function SetupScreen() {
   return (
@@ -32,6 +35,9 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="records" element={<Records />} />
           <Route path="categories" element={<Categories />} />
+          <Route path="sourcing" element={<Sourcing />} />
+          <Route path="vendors" element={<Vendors />} />
+          <Route path="benchmarks" element={<Benchmarks />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

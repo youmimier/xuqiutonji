@@ -49,3 +49,142 @@ export const RANGE_LABEL: Record<TimeRange, string> = {
   '30d': '最近30天',
   all: '全部时间',
 };
+
+// ============================================================
+// 验证码供应链情报中心（CAPTCHA Intelligence Hub）类型定义
+// ============================================================
+
+export type VendorRegion = 'domestic' | 'overseas' | 'global';
+
+export type VendorStatus =
+  | 'researching'
+  | 'testing'
+  | 'recommended'
+  | 'integrated'
+  | 'backup'
+  | 'rejected';
+
+export type SupportLevel = 'strong' | 'supported' | 'beta' | 'unsupported';
+
+export type CurrencyCode = 'USD' | 'CNY';
+
+export type StabilityStatus = 'stable' | 'fluctuating' | 'degraded' | 'outage';
+
+export interface Vendor {
+  id: string;
+  name: string;
+  website: string;
+  docs_url: string;
+  region: VendorRegion;
+  payment_methods: string;
+  status: VendorStatus;
+  stability_score: number;
+  speed_score: number;
+  api_score: number;
+  support_score: number;
+  cost_score: number;
+  contact_info: string;
+  pros: string;
+  cons: string;
+  summary: string;
+  is_archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export type VendorInput = Omit<Vendor, 'id' | 'is_archived' | 'created_at' | 'updated_at'>;
+
+export interface VendorCapability {
+  id: string;
+  vendor_id: string;
+  category_id: string;
+  support_level: SupportLevel;
+  price_per_1k: number | null;
+  currency: CurrencyCode;
+  success_rate: number | null;
+  avg_latency_sec: number | null;
+  pricing_note: string;
+  last_verified_at: string | null;
+  note: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type VendorCapabilityInput = Omit<
+  VendorCapability,
+  'id' | 'created_at' | 'updated_at'
+>;
+
+export interface VendorTest {
+  id: string;
+  vendor_id: string;
+  category_id: string | null;
+  test_date: string; // YYYY-MM-DD
+  sample_size: number | null;
+  success_rate: number | null;
+  avg_latency_sec: number | null;
+  stability_status: StabilityStatus;
+  tester: string;
+  summary: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type VendorTestInput = Omit<VendorTest, 'id' | 'created_at' | 'updated_at'>;
+
+export const REGION_LABEL: Record<VendorRegion, string> = {
+  domestic: '国内节点',
+  overseas: '海外平台',
+  global: '全球多节点',
+};
+
+export const VENDOR_STATUS_LABEL: Record<VendorStatus, string> = {
+  integrated: '已接入',
+  recommended: '推荐引入',
+  testing: '测试评估中',
+  researching: '调研中',
+  backup: '备选池',
+  rejected: '暂不引入',
+};
+
+export const VENDOR_STATUS_STYLE: Record<VendorStatus, string> = {
+  integrated: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  recommended: 'bg-brand-50 text-brand-700 ring-brand-600/20',
+  testing: 'bg-violet-50 text-violet-700 ring-violet-600/20',
+  researching: 'bg-sky-50 text-sky-700 ring-sky-600/20',
+  backup: 'bg-slate-100 text-slate-700 ring-slate-500/20',
+  rejected: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+};
+
+export const SUPPORT_LEVEL_LABEL: Record<SupportLevel, string> = {
+  strong: '主力高稳',
+  supported: '支持',
+  beta: '测试/波动',
+  unsupported: '不支持',
+};
+
+export const SUPPORT_LEVEL_STYLE: Record<SupportLevel, string> = {
+  strong: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  supported: 'bg-brand-50 text-brand-700 ring-brand-600/20',
+  beta: 'bg-amber-50 text-amber-700 ring-amber-600/20',
+  unsupported: 'bg-slate-100 text-slate-500 ring-slate-400/20',
+};
+
+export const STABILITY_STATUS_LABEL: Record<StabilityStatus, string> = {
+  stable: '运行稳定',
+  fluctuating: '偶发波动',
+  degraded: '性能降级',
+  outage: '不可用/故障',
+};
+
+export const STABILITY_STATUS_STYLE: Record<StabilityStatus, string> = {
+  stable: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  fluctuating: 'bg-amber-50 text-amber-700 ring-amber-600/20',
+  degraded: 'bg-orange-50 text-orange-700 ring-orange-600/20',
+  outage: 'bg-rose-50 text-rose-700 ring-rose-600/20',
+};
+
+export const CURRENCY_SYMBOL: Record<CurrencyCode, string> = {
+  USD: '$',
+  CNY: '¥',
+};

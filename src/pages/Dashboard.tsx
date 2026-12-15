@@ -1,7 +1,21 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import EChart from '../components/EChart';
+import SupplySetupBanner from '../components/SupplySetupBanner';
 import { useData } from '../lib/store';
-import { RANGE_LABEL, type TimeRange } from '../lib/types';
+import {
+  CATEGORY_SUPPLY_LABEL,
+  CATEGORY_SUPPLY_STYLE,
+  buildCategoryInsights,
+  buildVendorInsights,
+  formatPrice,
+} from '../lib/intelligence';
+import {
+  RANGE_LABEL,
+  VENDOR_STATUS_LABEL,
+  VENDOR_STATUS_STYLE,
+  type TimeRange,
+} from '../lib/types';
 
 const RANGES: TimeRange[] = ['today', '7d', '30d', 'all'];
 
@@ -71,7 +85,17 @@ function StatCard({
 }
 
 export default function Dashboard() {
-  const { records, categories, loading } = useData();
+  const {
+    records,
+    categories,
+    vendors,
+    capabilities,
+    tests,
+    supplyReady,
+    displayCurrency,
+    usdToCny,
+    loading,
+  } = useData();
   const [range, setRange] = useState<TimeRange>('all');
 
   const activeCategories = useMemo(() => categories.filter((c) => !c.is_deleted), [categories]);
@@ -248,12 +272,54 @@ export default function Dashboard() {
 
   const empty = distribution.length === 0;
 
+  const activeVendors = useMemo(() => vendors.filter((v) => !v.is_archived), [vendors]);
+
+  const supplySnapshot = useMemo(() => {
+    if (!supplyReady) return null;
+    const catInsights = buildCategoryInsights(
+      categories,
+      scoped,
+      activeVendors,
+      capabilities,
+      displayCurrency,
+      usdToCny,
+    );
+    const vendorInsights = buildVendorInsights(
+      activeVendors,
+      capabilities,
+      tests,
+      scoped,
+      displayCurrency,
+      usdToCny,
+    )
+      .filter((v) => v.vendor.status !== 'rejected')
+      .sort((a, b) => b.score.total - a.score.total || b.coveredUnmetDemands - a.coveredUnmetDemands);
+
+    const priorityGaps = catInsights
+      .filter((c) => c.totalDemands > 0)
+      .slice(0, 5);
+    const gapCount = catInsights.filter((c) => c.supplyState === 'gap').length;
+    const coveredCats = catInsights.filter(
+      (c) => !c.category.is_deleted && c.usableCapabilities.length > 0,
+    ).length;
+
+    return {
+      priorityGaps,
+      topVendors: vendorInsights.slice(0, 5),
+      gapCount,
+      coveredCats,
+      integratedCount: activeVendors.filter((v) => v.status === 'integrated').length,
+    };
+  }, [supplyReady, categories, scoped, activeVendors, capabilities, tests, displayCurrency, usdToCny]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">数据总览</h1>
-          <p className="mt-1 text-sm text-slate-500">客户需求实时统计，数据来自线上数据库</p>
+          <h1 className="text-xl font-semibold text-slate-900">情报总览</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            验证码需求统计与上游供应链匹配驾驶舱，全部数据来自线上数据库实时计算
+          </p>
         </div>
         <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
           {RANGES.map((r) => (
@@ -273,7 +339,7 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="客户需求总数"
           value={loading ? 0 : scoped.length}
@@ -286,6 +352,27 @@ export default function Dashboard() {
           value={activeCategories.length}
           hint={`待处理 ${pendingCount} 条（当前范围）`}
         />
+        <div className="card p-5">
+          <div className="text-sm text-slate-500">上游平台储备</div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-3xl font-semibold tabular-nums text-emerald-600">
+              {supplyReady ? activeVendors.length : 0}
+            </span>
+            {supplySnapshot && (
+              <span className="text-xs text-slate-400">
+                已接入 {supplySnapshot.integratedCount} · 覆 {supplySnapshot.coveredCats}/
+                {activeCategories.length} 类
+              </span>
+            )}
+          </div>
+          <div className="mt-1 text-xs text-slate-400">
+            {supplySnapshot
+              ? supplySnapshot.gapCount > 0
+                ? `${supplySnapshot.gapCount} 类验证码存在供应空白`
+                : '点击左侧进入供需匹配与比价'
+              : '待初始化供应链扩展表'}
+          </div>
+        </div>
       </div>
 
       {empty ? (
@@ -311,6 +398,136 @@ export default function Dashboard() {
             <EChart option={barOption} height={Math.max(320, distribution.length * 38)} />
           </section>
         </div>
+      )}
+
+      {/* 供应链情报联动速览 */}
+      {!supplyReady ? (
+        <SupplySetupBanner compact />
+      ) : (
+        supplySnapshot && (
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <section className="card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">重点需求与上游供应状态</h2>
+                  <p className="text-xs text-slate-400">
+                    按当前时间范围（{RANGE_LABEL[range]}）的未满足缺口优先排列
+                  </p>
+                </div>
+                <Link to="/sourcing" className="text-xs font-medium text-brand-600 hover:underline">
+                  进入选型中心 →
+                </Link>
+              </div>
+              {supplySnapshot.priorityGaps.length === 0 ? (
+                <div className="px-5 py-10 text-center text-xs text-slate-400">
+                  当前时间范围内暂无需求数据
+                </div>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {supplySnapshot.priorityGaps.map((item) => (
+                    <li
+                      key={item.category.id}
+                      className="flex items-center justify-between gap-3 px-5 py-3 text-xs hover:bg-slate-50/70"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate font-medium text-slate-900">
+                            {item.category.name}
+                          </span>
+                          <span
+                            className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset ${CATEGORY_SUPPLY_STYLE[item.supplyState]}`}
+                          >
+                            {CATEGORY_SUPPLY_LABEL[item.supplyState]}
+                          </span>
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-400">
+                          需求 {item.totalDemands} 条
+                          {item.unmetDemands > 0 && (
+                            <span className="ml-1.5 font-medium text-rose-600">
+                              · 未满足 {item.unmetDemands}
+                            </span>
+                          )}
+                          <span className="ml-1.5">
+                            · {item.usableCapabilities.length} 家上游支持
+                          </span>
+                          {item.lowestPrice !== null && (
+                            <span className="ml-1.5">
+                              · 最低 {formatPrice(item.lowestPrice, displayCurrency)}/千次
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <Link
+                        to={`/sourcing?category=${item.category.id}`}
+                        className="shrink-0 rounded-md px-2.5 py-1 font-medium text-brand-600 hover:bg-brand-50"
+                      >
+                        比价选型
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            <section className="card overflow-hidden">
+              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">值得关注的上游平台 Top 5</h2>
+                  <p className="text-xs text-slate-400">
+                    综合需求覆盖、稳定性与性价比实时排序
+                  </p>
+                </div>
+                <Link to="/vendors" className="text-xs font-medium text-brand-600 hover:underline">
+                  管理上游平台库 →
+                </Link>
+              </div>
+              {supplySnapshot.topVendors.length === 0 ? (
+                <div className="px-5 py-10 text-center text-xs text-slate-400">
+                  暂无上游平台记录，前往「上游平台库」新增第一家打码平台
+                </div>
+              ) : (
+                <ul className="divide-y divide-slate-100">
+                  {supplySnapshot.topVendors.map((vi, idx) => (
+                    <li
+                      key={vi.vendor.id}
+                      className="flex items-center justify-between gap-3 px-5 py-3 text-xs hover:bg-slate-50/70"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-semibold text-slate-600">
+                          {idx + 1}
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-medium text-slate-900">
+                              {vi.vendor.name}
+                            </span>
+                            <span
+                              className={`inline-flex shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset ${VENDOR_STATUS_STYLE[vi.vendor.status]}`}
+                            >
+                              {VENDOR_STATUS_LABEL[vi.vendor.status]}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 truncate text-[11px] text-slate-400">
+                            可覆盖 {vi.coveredTotalDemands} 条需求（未满足 {vi.coveredUnmetDemands}） ·{' '}
+                            {vi.actionHint}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <div className="text-sm font-bold tabular-nums text-brand-600">
+                          {vi.score.total}分
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {vi.avgSuccessRate !== null ? `稳 ${vi.avgSuccessRate}%` : `评 ${vi.avgRating}/5`}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        )
       )}
     </div>
   );

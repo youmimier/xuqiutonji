@@ -1,11 +1,26 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Modal from '../components/Modal';
 import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
+import {
+  CATEGORY_SUPPLY_LABEL,
+  CATEGORY_SUPPLY_STYLE,
+  buildCategoryInsights,
+  formatPrice,
+} from '../lib/intelligence';
 import type { Category } from '../lib/types';
 
 export default function Categories() {
-  const { categories, records } = useData();
+  const {
+    categories,
+    records,
+    vendors,
+    capabilities,
+    supplyReady,
+    displayCurrency,
+    usdToCny,
+  } = useData();
   const [newName, setNewName] = useState('');
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<Category | null>(null);
@@ -19,6 +34,26 @@ export default function Categories() {
     for (const r of records) map.set(r.category_id, (map.get(r.category_id) ?? 0) + 1);
     return map;
   }, [records]);
+
+  const supplyByCat = useMemo(() => {
+    const map = new Map<
+      string,
+      ReturnType<typeof buildCategoryInsights>[number]
+    >();
+    if (!supplyReady) return map;
+    const activeVendors = vendors.filter((v) => !v.is_archived);
+    for (const item of buildCategoryInsights(
+      categories,
+      records,
+      activeVendors,
+      capabilities,
+      displayCurrency,
+      usdToCny,
+    )) {
+      map.set(item.category.id, item);
+    }
+    return map;
+  }, [supplyReady, categories, records, vendors, capabilities, displayCurrency, usdToCny]);
 
   const active = categories.filter((c) => !c.is_deleted);
   const removed = categories.filter((c) => c.is_deleted);
@@ -105,9 +140,9 @@ export default function Categories() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">分类管理</h1>
+        <h1 className="text-xl font-semibold text-slate-900">验证码类型</h1>
         <p className="mt-1 text-sm text-slate-500">
-          新增或修改分类后，需求录入选项与统计图表会在所有同事的页面上实时更新
+          统一管理公司验证码分类；作为「需求统计」与「上游平台能力矩阵」的关联枢纽，修改后全员实时同步
         </p>
       </div>
 
@@ -145,55 +180,101 @@ export default function Categories() {
       </div>
 
       <div className="card overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="px-4 py-3 font-medium">分类名称</th>
-              <th className="px-4 py-3 font-medium">需求数量</th>
-              <th className="px-4 py-3 font-medium">占比</th>
-              <th className="px-4 py-3 text-right font-medium">操作</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {active.length === 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-left text-sm">
+            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
-                <td colSpan={4} className="px-4 py-12 text-center text-slate-400">
-                  还没有分类，请先新增
-                </td>
+                <th className="px-4 py-3 font-medium">分类名称</th>
+                <th className="px-4 py-3 font-medium">需求数量</th>
+                <th className="px-4 py-3 font-medium">占比</th>
+                {supplyReady && (
+                  <>
+                    <th className="px-4 py-3 font-medium">上游供应状态</th>
+                    <th className="px-4 py-3 font-medium">可用平台 / 最低千次价</th>
+                  </>
+                )}
+                <th className="px-4 py-3 text-right font-medium">操作</th>
               </tr>
-            )}
-            {active.map((c) => {
-              const count = counts.get(c.id) ?? 0;
-              const pct = total ? ((count / total) * 100).toFixed(1) : '0.0';
-              return (
-                <tr key={c.id} className="hover:bg-slate-50/60">
-                  <td className="px-4 py-3 font-medium text-slate-900">{c.name}</td>
-                  <td className="px-4 py-3 tabular-nums text-slate-600">{count}</td>
-                  <td className="px-4 py-3 text-slate-500">{pct}%</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditing(c);
-                        setEditName(c.name);
-                      }}
-                      className="rounded px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
-                    >
-                      重命名
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleting(c)}
-                      className="rounded px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                    >
-                      删除
-                    </button>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {active.length === 0 && (
+                <tr>
+                  <td colSpan={supplyReady ? 6 : 4} className="px-4 py-12 text-center text-slate-400">
+                    还没有分类，请先新增
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              )}
+              {active.map((c) => {
+                const count = counts.get(c.id) ?? 0;
+                const pct = total ? ((count / total) * 100).toFixed(1) : '0.0';
+                const sup = supplyByCat.get(c.id);
+                return (
+                  <tr key={c.id} className="hover:bg-slate-50/60">
+                    <td className="px-4 py-3 font-medium text-slate-900">{c.name}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-600">{count}</td>
+                    <td className="px-4 py-3 text-slate-500">{pct}%</td>
+                    {supplyReady && (
+                      <>
+                        <td className="whitespace-nowrap px-4 py-3">
+                          {sup ? (
+                            <span
+                              className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${CATEGORY_SUPPLY_STYLE[sup.supplyState]}`}
+                            >
+                              {CATEGORY_SUPPLY_LABEL[sup.supplyState]}
+                            </span>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-slate-600">
+                          {sup ? (
+                            <>
+                              <span>{sup.usableCapabilities.length} 家</span>
+                              {sup.lowestPrice !== null && (
+                                <span className="ml-2 text-slate-400">
+                                  · {formatPrice(sup.lowestPrice, displayCurrency)} 起
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                      </>
+                    )}
+                    <td className="whitespace-nowrap px-4 py-3 text-right">
+                      {supplyReady && (
+                        <Link
+                          to={`/sourcing?category=${c.id}`}
+                          className="rounded px-2 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                        >
+                          比价选型
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditing(c);
+                          setEditName(c.name);
+                        }}
+                        className="rounded px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
+                      >
+                        重命名
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleting(c)}
+                        className="rounded px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                      >
+                        删除
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {removed.length > 0 && (
