@@ -2,12 +2,10 @@ import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import CurrencyBar from '../components/CurrencyBar';
 import EChart from '../components/EChart';
-import SupplySetupBanner from '../components/SupplySetupBanner';
 import TestLogModal from '../components/TestLogModal';
 import VendorDetailModal from '../components/VendorDetailModal';
 import VendorFormModal from '../components/VendorFormModal';
 import CapabilityMatrixModal from '../components/CapabilityMatrixModal';
-import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
 import {
   CATEGORY_SUPPLY_LABEL,
@@ -49,11 +47,9 @@ export default function Sourcing() {
     vendors,
     capabilities,
     tests,
-    supplyReady,
-    supplyError,
     displayCurrency,
     usdToCny,
-    refresh,
+    updateVendorStatus,
   } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCatId = searchParams.get('category') ?? '';
@@ -61,6 +57,7 @@ export default function Sourcing() {
   const [gapFilter, setGapFilter] = useState<GapFilter>('all');
   const [candidateFilter, setCandidateFilter] = useState<CandidateFilter>('candidates');
   const [compareSort, setCompareSort] = useState<'rank' | 'price' | 'success' | 'latency'>('rank');
+  const [monthlyK, setMonthlyK] = useState<number>(500); // 默认按 50 万次/月（500 千次）测算成本
 
   const [vendorFormOpen, setVendorFormOpen] = useState(false);
   const [editingVendor, setEditingVendor] = useState<Vendor | null>(null);
@@ -295,6 +292,109 @@ export default function Sourcing() {
     [comparisonRows],
   );
 
+  // 月度真实成本对比测算：按选中类型（或全部类型均价）结合成功率折算有效成功单价
+  const costRows = useMemo(() => {
+    const byVendor = new Map<
+      string,
+      {
+        vendor: Vendor;
+        prices: number[];
+        rates: number[];
+        latencies: number[];
+      }
+    >();
+    for (const row of comparisonRows) {
+      if (row.convertedPrice === null) continue;
+      const cur = byVendor.get(row.vendor.id) ?? {
+        vendor: row.vendor,
+        prices: [],
+        rates: [],
+        latencies: [],
+      };
+      cur.prices.push(row.convertedPrice);
+      if (row.cap.success_rate !== null) cur.rates.push(row.cap.success_rate);
+      if (row.cap.avg_latency_sec !== null) cur.latencies.push(row.cap.avg_latency_sec);
+      byVendor.set(row.vendor.id, cur);
+    }
+
+    const items = [...byVendor.values()].map((x) => {
+      const nominalPer1k = x.prices.reduce((a, b) => a + b, 0) / x.prices.length;
+      const successRate =
+        x.rates.length > 0
+          ? x.rates.reduce((a, b) => a + b, 0) / x.rates.length
+          : Math.min(96, x.vendor.stability_score * 18 + 6);
+      const effectivePer1k = nominalPer1k / Math.max(0.5, successRate / 100);
+      const monthlyCost = effectivePer1k * monthlyK;
+      const avgLatency =
+        x.latencies.length > 0
+          ? x.latencies.reduce((a, b) => a + b, 0) / x.latencies.length
+          : null;
+      return {
+        vendor: x.vendor,
+        capCount: x.prices.length,
+        nominalPer1k,
+        successRate,
+        effectivePer1k,
+        monthlyCost,
+        avgLatency,
+      };
+    });
+
+    items.sort((a, b) => a.monthlyCost - b.monthlyCost);
+    const maxCost = items.length > 0 ? items[items.length - 1].monthlyCost : 0;
+    return items.map((item) => ({
+      ...item,
+      savingsVsMax: Math.max(0, maxCost - item.monthlyCost),
+    }));
+  }, [comparisonRows, monthlyK]);
+
+  const costChartOption = useMemo(() => {
+    const ordered = [...costRows].reverse();
+    const sym = CURRENCY_SYMBOL[displayCurrency];
+    return {
+      grid: { left: 8, right: 64, top: 8, bottom: 8, containLabel: true },
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        formatter: (params: { name: string; value: number }[]) =>
+          `${params[0].name}<br/>月有效成本：${sym}${params[0].value.toLocaleString('zh-CN', { maximumFractionDigits: 0 })}`,
+      },
+      xAxis: {
+        type: 'value',
+        axisLabel: { color: '#94a3b8', formatter: `${sym}{value}` },
+        splitLine: { lineStyle: { color: '#f1f5f9' } },
+      },
+      yAxis: {
+        type: 'category',
+        data: ordered.map((r) => r.vendor.name),
+        axisTick: { show: false },
+        axisLine: { lineStyle: { color: '#e2e8f0' } },
+        axisLabel: { color: '#334155', width: 110, overflow: 'truncate' },
+      },
+      series: [
+        {
+          type: 'bar',
+          barMaxWidth: 22,
+          data: ordered.map((r, i) => ({
+            value: Math.round(r.monthlyCost),
+            itemStyle: {
+              color: i === ordered.length - 1 ? '#10b981' : '#3b82f6',
+              borderRadius: [0, 4, 4, 0],
+            },
+          })),
+          label: {
+            show: true,
+            position: 'right',
+            color: '#334155',
+            fontSize: 11,
+            formatter: (p: { value: number }) =>
+              `${sym}${p.value.toLocaleString('zh-CN')}`,
+          },
+        },
+      ],
+    };
+  }, [costRows, displayCurrency]);
+
   // 值得引入的平台排行
   const rankedVendors = useMemo(() => {
     return vendorInsights.filter((vi) => {
@@ -376,8 +476,7 @@ export default function Sourcing() {
   }
 
   async function quickChangeVendorStatus(vendorId: string, status: VendorStatus) {
-    await supabase.from('vendors').update({ status }).eq('id', vendorId);
-    void refresh();
+    await updateVendorStatus(vendorId, status);
   }
 
   return (
@@ -391,40 +490,28 @@ export default function Sourcing() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CurrencyBar />
-          {supplyReady && (
-            <>
-              <button
-                type="button"
-                className="btn-ghost text-xs"
-                onClick={() => setTestModal({ open: true, catId: selectedCatId || undefined })}
-                disabled={activeVendors.length === 0}
-              >
-                + 录入实测
-              </button>
-              <button
-                type="button"
-                className="btn-primary text-xs"
-                onClick={() => {
-                  setEditingVendor(null);
-                  setVendorFormOpen(true);
-                }}
-              >
-                + 新增上游平台
-              </button>
-            </>
-          )}
+          <button
+            type="button"
+            className="btn-ghost text-xs"
+            onClick={() => setTestModal({ open: true, catId: selectedCatId || undefined })}
+            disabled={activeVendors.length === 0}
+          >
+            + 录入实测
+          </button>
+          <button
+            type="button"
+            className="btn-primary text-xs"
+            onClick={() => {
+              setEditingVendor(null);
+              setVendorFormOpen(true);
+            }}
+          >
+            + 新增上游平台
+          </button>
         </div>
       </div>
 
-      {!supplyReady && <SupplySetupBanner />}
-      {supplyError && (
-        <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-600/20">
-          {supplyError}
-        </div>
-      )}
-
-      {supplyReady && (
-        <>
+      <div className="space-y-6">
           {/* 4 张核心供需联动 KPI 卡 */}
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="card p-5">
@@ -837,12 +924,128 @@ export default function Sourcing() {
             </div>
           </section>
 
-          {/* 板块三：哪些平台值得引入（综合推荐排行与决策台） */}
+          {/* 板块三：月度调用成本对比测算 */}
+          {costRows.length > 0 && (
+            <section className="card overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+                <div>
+                  <h2 className="text-base font-semibold text-slate-900">
+                    三、月度真实成本对比测算
+                    {selectedInsight && (
+                      <span className="ml-2 rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                        {selectedInsight.category.name}
+                      </span>
+                    )}
+                  </h2>
+                  <p className="mt-0.5 text-xs text-slate-500">
+                    已按实测成功率折算失败重试损耗（有效千次价 = 标称价 ÷ 成功率），直接看真实月账单差异
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-slate-500">预估月调用量：</span>
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+                    {[
+                      { k: 100, label: '10万次' },
+                      { k: 500, label: '50万次' },
+                      { k: 1000, label: '100万次' },
+                      { k: 3000, label: '300万次' },
+                    ].map((opt) => (
+                      <button
+                        key={opt.k}
+                        type="button"
+                        onClick={() => setMonthlyK(opt.k)}
+                        className={`rounded-md px-2.5 py-1 font-medium transition ${
+                          monthlyK === opt.k
+                            ? 'bg-white text-brand-700 shadow-sm'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 divide-y divide-slate-200 xl:grid-cols-12 xl:divide-x xl:divide-y-0">
+                <div className="p-5 xl:col-span-5">
+                  <div className="mb-2 flex items-center justify-between text-xs text-slate-500">
+                    <span>月有效成本对比（绿色为最优成本）</span>
+                    <span>{(monthlyK / 10).toFixed(0)} 万次/月</span>
+                  </div>
+                  <EChart
+                    option={costChartOption}
+                    height={Math.max(220, costRows.length * 38 + 24)}
+                  />
+                </div>
+
+                <div className="overflow-x-auto xl:col-span-7">
+                  <table className="w-full min-w-[560px] text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500">
+                      <tr>
+                        <th className="px-4 py-2.5 font-medium">上游平台</th>
+                        <th className="px-3 py-2.5 font-medium">标称千次价</th>
+                        <th className="px-3 py-2.5 font-medium">实测成功率</th>
+                        <th className="px-3 py-2.5 font-medium">有效成功千次价</th>
+                        <th className="px-3 py-2.5 font-medium">预估月成本</th>
+                        <th className="px-4 py-2.5 text-right font-medium">相比最高价节省</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {costRows.map((row, idx) => (
+                        <tr key={row.vendor.id} className="hover:bg-slate-50/70">
+                          <td className="whitespace-nowrap px-4 py-2.5">
+                            <button
+                              type="button"
+                              onClick={() => setDetailVendorId(row.vendor.id)}
+                              className="font-medium text-slate-900 hover:text-brand-600"
+                            >
+                              {row.vendor.name}
+                            </button>
+                            {idx === 0 && (
+                              <span className="ml-1.5 rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                成本最优
+                              </span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-600">
+                            {formatPrice(row.nominalPer1k, displayCurrency)}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-700">
+                            {row.successRate.toFixed(1)}%
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 font-medium tabular-nums text-slate-900">
+                            {formatPrice(row.effectivePer1k, displayCurrency)}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums text-brand-700">
+                            {CURRENCY_SYMBOL[displayCurrency]}
+                            {Math.round(row.monthlyCost).toLocaleString('zh-CN')}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">
+                            {row.savingsVsMax > 0 ? (
+                              <span className="font-medium text-emerald-600">
+                                省 {CURRENCY_SYMBOL[displayCurrency]}
+                                {Math.round(row.savingsVsMax).toLocaleString('zh-CN')}/月
+                              </span>
+                            ) : (
+                              <span className="text-slate-400">基准高价</span>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* 板块四：哪些平台值得引入（综合推荐排行与决策台） */}
           <section className="card overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  三、平台引入价值排行（哪些平台值得引入）
+                  四、平台引入价值排行（哪些平台值得引入）
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-500">
                   综合模型 = 需求匹配力 (40%) + 稳定性与实测 (25%) + 价格竞争力 (20%) + 接入与服务 (15%)
@@ -988,8 +1191,7 @@ export default function Sourcing() {
               </div>
             )}
           </section>
-        </>
-      )}
+      </div>
 
       <VendorFormModal
         open={vendorFormOpen}

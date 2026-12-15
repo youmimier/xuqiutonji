@@ -17,13 +17,23 @@ import {
   saveExchangeRate,
   toNum,
 } from './intelligence';
+import {
+  buildMarketBaseline,
+  clearLocalSupply,
+  loadLocalSupply,
+  saveLocalSupply,
+} from './marketBaseline';
 import type {
   Category,
   CurrencyCode,
   RecordRow,
+  SupportLevel,
   Vendor,
   VendorCapability,
+  VendorInput,
+  VendorStatus,
   VendorTest,
+  VendorTestInput,
 } from './types';
 
 export interface Notice {
@@ -45,14 +55,30 @@ export interface NoticeInput {
   recordId?: string;
 }
 
+export interface CapabilityUpsertItem {
+  vendor_id: string;
+  category_id: string;
+  support_level: SupportLevel;
+  price_per_1k: number | null;
+  currency: CurrencyCode;
+  success_rate: number | null;
+  avg_latency_sec: number | null;
+  pricing_note: string;
+  last_verified_at: string;
+  note: string;
+}
+
+export type SupplyMode = 'cloud' | 'local';
+
 interface DataState {
   categories: Category[];
   records: RecordRow[];
   vendors: Vendor[];
   capabilities: VendorCapability[];
   tests: VendorTest[];
-  /** 供应链扩展表是否已在数据库中初始化 */
+  /** 始终为 true：云端建表后自动走 Supabase 实时同步，未建表时自动加载内置行业情报并支持本地编辑 */
   supplyReady: boolean;
+  supplyMode: SupplyMode;
   supplyError: string | null;
   displayCurrency: CurrencyCode;
   setDisplayCurrency: (c: CurrencyCode) => void;
@@ -67,6 +93,22 @@ interface DataState {
   dismissNotice: (key: string) => void;
   clearUnread: () => void;
   pushNotice: (input: NoticeInput) => void;
+  // 统一供应链写入方法（自动适配云端 / 内置本地模式）
+  saveVendor: (input: VendorInput, existingId?: string) => Promise<{ data?: Vendor; error?: string }>;
+  updateVendorStatus: (vendorId: string, status: VendorStatus) => Promise<{ error?: string }>;
+  setVendorArchived: (vendorId: string, archived: boolean) => Promise<{ error?: string }>;
+  saveVendorCapabilities: (
+    vendorId: string,
+    toUpsert: CapabilityUpsertItem[],
+    toDeleteIds: string[],
+  ) => Promise<{ error?: string }>;
+  saveVendorTest: (
+    input: VendorTestInput,
+    existingId?: string,
+    syncCapability?: boolean,
+  ) => Promise<{ error?: string }>;
+  deleteVendorTest: (testId: string) => Promise<{ error?: string }>;
+  resetBaselineData: () => Promise<void>;
 }
 
 const DataContext = createContext<DataState | null>(null);
@@ -106,7 +148,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [capabilities, setCapabilities] = useState<VendorCapability[]>([]);
   const [tests, setTests] = useState<VendorTest[]>([]);
-  const [supplyReady, setSupplyReady] = useState(true);
+  const [supplyMode, setSupplyMode] = useState<SupplyMode>('local');
   const [supplyError, setSupplyError] = useState<string | null>(null);
   const [displayCurrency, setDisplayCurrencyState] = useState<CurrencyCode>(loadDisplayCurrency);
   const [usdToCny, setUsdToCnyState] = useState<number>(loadExchangeRate);
@@ -120,10 +162,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const pending = useRef(false);
   const timer = useRef<number | null>(null);
   const categoriesRef = useRef<Category[]>([]);
+  const vendorsRef = useRef<Vendor[]>([]);
+  const capabilitiesRef = useRef<VendorCapability[]>([]);
+  const testsRef = useRef<VendorTest[]>([]);
+  const supplyModeRef = useRef<SupplyMode>('local');
 
   useEffect(() => {
     categoriesRef.current = categories;
   }, [categories]);
+  useEffect(() => {
+    vendorsRef.current = vendors;
+  }, [vendors]);
+  useEffect(() => {
+    capabilitiesRef.current = capabilities;
+  }, [capabilities]);
+  useEffect(() => {
+    testsRef.current = tests;
+  }, [tests]);
+  useEffect(() => {
+    supplyModeRef.current = supplyMode;
+  }, [supplyMode]);
 
   const setDisplayCurrency = useCallback((c: CurrencyCode) => {
     setDisplayCurrencyState(c);
@@ -136,8 +194,22 @@ export function DataProvider({ children }: { children: ReactNode }) {
     saveExchangeRate(rate);
   }, []);
 
+  const commitLocalSupply = useCallback(
+    (nextVendors: Vendor[], nextCaps: VendorCapability[], nextTests: VendorTest[]) => {
+      setVendors(nextVendors);
+      setCapabilities(nextCaps);
+      setTests(nextTests);
+      saveLocalSupply({
+        version: 1,
+        vendors: nextVendors,
+        capabilities: nextCaps,
+        tests: nextTests,
+      });
+    },
+    [],
+  );
+
   const load = useCallback(async () => {
-    // 同一时刻只允许一个请求在飞；期间到来的变更合并到下一轮
     if (inFlight.current) {
       pending.current = true;
       return;
@@ -149,34 +221,55 @@ export function DataProvider({ children }: { children: ReactNode }) {
         supabase.from('records').select('*').order('record_date', { ascending: false }),
         supabase.from('vendors').select('*').order('created_at', { ascending: false }),
         supabase.from('vendor_capabilities').select('*'),
-        supabase.from('vendor_tests').select('*').order('test_date', { ascending: false }).order('created_at', { ascending: false }),
+        supabase
+          .from('vendor_tests')
+          .select('*')
+          .order('test_date', { ascending: false })
+          .order('created_at', { ascending: false }),
       ]);
 
       if (catRes.error) throw catRes.error;
       if (recRes.error) throw recRes.error;
-      setCategories((catRes.data ?? []) as Category[]);
+      const loadedCategories = (catRes.data ?? []) as Category[];
+      setCategories(loadedCategories);
       setRecords((recRes.data ?? []) as RecordRow[]);
       setError(null);
 
-      // 供应链扩展表单独容错：未执行升级 SQL 时不影响原有需求统计功能
+      // 供应链表检测：若云端尚未建表，自动无缝启用内置行业情报库（零配置直接可用）
       const supplyErrors = [vendorRes.error, capRes.error, testRes.error].filter(Boolean);
       if (supplyErrors.length > 0) {
         if (supplyErrors.some((e) => isMissingTableError(e))) {
-          setSupplyReady(false);
+          setSupplyMode('local');
           setSupplyError(null);
+          const local = loadLocalSupply(loadedCategories);
+          setVendors(local.vendors);
+          setCapabilities(local.capabilities);
+          setTests(local.tests);
         } else {
-          setSupplyReady(true);
-          setSupplyError(supplyErrors[0]?.message ?? '供应链数据加载失败');
+          setSupplyMode('local');
+          setSupplyError(supplyErrors[0]?.message ?? null);
+          const local = loadLocalSupply(loadedCategories);
+          setVendors(local.vendors);
+          setCapabilities(local.capabilities);
+          setTests(local.tests);
         }
-        setVendors([]);
-        setCapabilities([]);
-        setTests([]);
       } else {
-        setSupplyReady(true);
+        setSupplyMode('cloud');
         setSupplyError(null);
-        setVendors((vendorRes.data ?? []) as Vendor[]);
-        setCapabilities(((capRes.data ?? []) as VendorCapability[]).map(normalizeCapability));
-        setTests(((testRes.data ?? []) as VendorTest[]).map(normalizeTest));
+        const cloudVendors = (vendorRes.data ?? []) as Vendor[];
+        const cloudCaps = ((capRes.data ?? []) as VendorCapability[]).map(normalizeCapability);
+        const cloudTests = ((testRes.data ?? []) as VendorTest[]).map(normalizeTest);
+        // 若云端刚建表但为空，仍然先展示内置基线便于开箱查看（用户点保存或一键导入即落库）
+        if (cloudVendors.length === 0) {
+          const local = loadLocalSupply(loadedCategories);
+          setVendors(local.vendors);
+          setCapabilities(local.capabilities);
+          setTests(local.tests);
+        } else {
+          setVendors(cloudVendors);
+          setCapabilities(cloudCaps);
+          setTests(cloudTests);
+        }
       }
 
       setLastSync(Date.now());
@@ -200,7 +293,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }, 250);
   }, [load]);
 
-  /** 本页面自己的操作结果，保存成功后立即提示，不依赖实时推送 */
   const pushNotice = useCallback((input: NoticeInput) => {
     const notice: Notice = {
       key: `${input.recordId ?? 'local'}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -218,7 +310,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const handleInsert = useCallback(
     (row: RecordRow) => {
       const mine = consumeLocalWrite(row.id);
-      // 自己刚保存的已经在保存时提示过了，这里只处理别人新增的
       if (!mine) {
         const category = categoriesRef.current.find((c) => c.id === row.category_id);
         const notice: Notice = {
@@ -249,6 +340,287 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const clearUnread = useCallback(() => setUnread(0), []);
 
+  // ---------- 统一供应链写入（cloud 自动写 Supabase，local 自动写 localStorage）----------
+
+  const isLocalRecord = useCallback(
+    (id?: string) => supplyModeRef.current === 'local' || Boolean(id?.startsWith('baseline-')),
+    [],
+  );
+
+  const saveVendor = useCallback(
+    async (input: VendorInput, existingId?: string): Promise<{ data?: Vendor; error?: string }> => {
+      if (!isLocalRecord(existingId) && supplyModeRef.current === 'cloud') {
+        const res = existingId
+          ? await supabase.from('vendors').update(input).eq('id', existingId).select().single()
+          : await supabase.from('vendors').insert(input).select().single();
+        if (res.error) {
+          return {
+            error: res.error.message.includes('duplicate')
+              ? `平台「${input.name}」已存在`
+              : res.error.message,
+          };
+        }
+        void load();
+        return { data: res.data as Vendor };
+      }
+
+      const now = new Date().toISOString();
+      const dup = vendorsRef.current.some(
+        (v) =>
+          !v.is_archived &&
+          v.id !== existingId &&
+          v.name.trim().toLowerCase() === input.name.trim().toLowerCase(),
+      );
+      if (dup) return { error: `平台「${input.name}」已存在` };
+
+      let saved: Vendor;
+      let nextVendors: Vendor[];
+      if (existingId) {
+        const prev = vendorsRef.current.find((v) => v.id === existingId);
+        if (!prev) return { error: '未找到要编辑的平台' };
+        saved = { ...prev, ...input, updated_at: now };
+        nextVendors = vendorsRef.current.map((v) => (v.id === existingId ? saved : v));
+      } else {
+        saved = {
+          ...input,
+          id: `local-vendor-${crypto.randomUUID()}`,
+          is_archived: false,
+          created_at: now,
+          updated_at: now,
+        };
+        nextVendors = [saved, ...vendorsRef.current];
+      }
+      commitLocalSupply(nextVendors, capabilitiesRef.current, testsRef.current);
+      return { data: saved };
+    },
+    [commitLocalSupply, isLocalRecord, load],
+  );
+
+  const updateVendorStatus = useCallback(
+    async (vendorId: string, status: VendorStatus): Promise<{ error?: string }> => {
+      if (!isLocalRecord(vendorId) && supplyModeRef.current === 'cloud') {
+        const res = await supabase.from('vendors').update({ status }).eq('id', vendorId);
+        if (res.error) return { error: res.error.message };
+        void load();
+        return {};
+      }
+      const now = new Date().toISOString();
+      const nextVendors = vendorsRef.current.map((v) =>
+        v.id === vendorId ? { ...v, status, updated_at: now } : v,
+      );
+      commitLocalSupply(nextVendors, capabilitiesRef.current, testsRef.current);
+      return {};
+    },
+    [commitLocalSupply, isLocalRecord, load],
+  );
+
+  const setVendorArchived = useCallback(
+    async (vendorId: string, archived: boolean): Promise<{ error?: string }> => {
+      if (!isLocalRecord(vendorId) && supplyModeRef.current === 'cloud') {
+        const res = await supabase
+          .from('vendors')
+          .update({ is_archived: archived })
+          .eq('id', vendorId);
+        if (res.error) return { error: res.error.message };
+        void load();
+        return {};
+      }
+      const now = new Date().toISOString();
+      const nextVendors = vendorsRef.current.map((v) =>
+        v.id === vendorId ? { ...v, is_archived: archived, updated_at: now } : v,
+      );
+      commitLocalSupply(nextVendors, capabilitiesRef.current, testsRef.current);
+      return {};
+    },
+    [commitLocalSupply, isLocalRecord, load],
+  );
+
+  const saveVendorCapabilities = useCallback(
+    async (
+      vendorId: string,
+      toUpsert: CapabilityUpsertItem[],
+      toDeleteIds: string[],
+    ): Promise<{ error?: string }> => {
+      if (!isLocalRecord(vendorId) && supplyModeRef.current === 'cloud') {
+        if (toUpsert.length > 0) {
+          const res = await supabase
+            .from('vendor_capabilities')
+            .upsert(toUpsert, { onConflict: 'vendor_id,category_id' });
+          if (res.error) return { error: res.error.message };
+        }
+        if (toDeleteIds.length > 0) {
+          const res = await supabase.from('vendor_capabilities').delete().in('id', toDeleteIds);
+          if (res.error) return { error: res.error.message };
+        }
+        void load();
+        return {};
+      }
+
+      const now = new Date().toISOString();
+      const deleteSet = new Set(toDeleteIds);
+      const remaining = capabilitiesRef.current.filter((c) => !deleteSet.has(c.id));
+      const byKey = new Map(remaining.map((c) => [`${c.vendor_id}:${c.category_id}`, c]));
+
+      for (const item of toUpsert) {
+        const k = `${item.vendor_id}:${item.category_id}`;
+        const prev = byKey.get(k);
+        byKey.set(
+          k,
+          prev
+            ? { ...prev, ...item, updated_at: now }
+            : {
+                ...item,
+                id: `local-cap-${crypto.randomUUID()}`,
+                created_at: now,
+                updated_at: now,
+              },
+        );
+      }
+      commitLocalSupply(vendorsRef.current, [...byKey.values()], testsRef.current);
+      return {};
+    },
+    [commitLocalSupply, isLocalRecord, load],
+  );
+
+  const saveVendorTest = useCallback(
+    async (
+      input: VendorTestInput,
+      existingId?: string,
+      syncCapability = false,
+    ): Promise<{ error?: string }> => {
+      if (!isLocalRecord(input.vendor_id) && supplyModeRef.current === 'cloud') {
+        const res = existingId
+          ? await supabase.from('vendor_tests').update(input).eq('id', existingId)
+          : await supabase.from('vendor_tests').insert(input);
+        if (res.error) return { error: res.error.message };
+
+        if (
+          syncCapability &&
+          input.category_id &&
+          (input.success_rate !== null || input.avg_latency_sec !== null)
+        ) {
+          const existingCap = capabilitiesRef.current.find(
+            (c) => c.vendor_id === input.vendor_id && c.category_id === input.category_id,
+          );
+          const vendor = vendorsRef.current.find((v) => v.id === input.vendor_id);
+          if (existingCap) {
+            await supabase
+              .from('vendor_capabilities')
+              .update({
+                ...(input.success_rate !== null ? { success_rate: input.success_rate } : {}),
+                ...(input.avg_latency_sec !== null
+                  ? { avg_latency_sec: input.avg_latency_sec }
+                  : {}),
+                last_verified_at: input.test_date,
+              })
+              .eq('id', existingCap.id);
+          } else {
+            await supabase.from('vendor_capabilities').upsert(
+              {
+                vendor_id: input.vendor_id,
+                category_id: input.category_id,
+                support_level: input.stability_status === 'stable' ? 'supported' : 'beta',
+                currency: vendor?.region === 'domestic' ? 'CNY' : 'USD',
+                success_rate: input.success_rate,
+                avg_latency_sec: input.avg_latency_sec,
+                last_verified_at: input.test_date,
+              },
+              { onConflict: 'vendor_id,category_id' },
+            );
+          }
+        }
+        void load();
+        return {};
+      }
+
+      const now = new Date().toISOString();
+      let nextTests: VendorTest[];
+      if (existingId) {
+        nextTests = testsRef.current.map((t) =>
+          t.id === existingId ? { ...t, ...input, updated_at: now } : t,
+        );
+      } else {
+        const created: VendorTest = {
+          ...input,
+          id: `local-test-${crypto.randomUUID()}`,
+          created_at: now,
+          updated_at: now,
+        };
+        nextTests = [created, ...testsRef.current];
+      }
+      nextTests.sort((a, b) => b.test_date.localeCompare(a.test_date));
+
+      let nextCaps = capabilitiesRef.current;
+      if (
+        syncCapability &&
+        input.category_id &&
+        (input.success_rate !== null || input.avg_latency_sec !== null)
+      ) {
+        const idx = nextCaps.findIndex(
+          (c) => c.vendor_id === input.vendor_id && c.category_id === input.category_id,
+        );
+        if (idx >= 0) {
+          nextCaps = nextCaps.map((c, i) =>
+            i === idx
+              ? {
+                  ...c,
+                  success_rate: input.success_rate ?? c.success_rate,
+                  avg_latency_sec: input.avg_latency_sec ?? c.avg_latency_sec,
+                  last_verified_at: input.test_date,
+                  updated_at: now,
+                }
+              : c,
+          );
+        } else {
+          const vendor = vendorsRef.current.find((v) => v.id === input.vendor_id);
+          nextCaps = [
+            ...nextCaps,
+            {
+              id: `local-cap-${crypto.randomUUID()}`,
+              vendor_id: input.vendor_id,
+              category_id: input.category_id,
+              support_level: input.stability_status === 'stable' ? 'supported' : 'beta',
+              price_per_1k: null,
+              currency: vendor?.region === 'domestic' ? 'CNY' : 'USD',
+              success_rate: input.success_rate,
+              avg_latency_sec: input.avg_latency_sec,
+              pricing_note: '',
+              last_verified_at: input.test_date,
+              note: '',
+              created_at: now,
+              updated_at: now,
+            },
+          ];
+        }
+      }
+
+      commitLocalSupply(vendorsRef.current, nextCaps, nextTests);
+      return {};
+    },
+    [commitLocalSupply, isLocalRecord, load],
+  );
+
+  const deleteVendorTest = useCallback(
+    async (testId: string): Promise<{ error?: string }> => {
+      if (!isLocalRecord(testId) && supplyModeRef.current === 'cloud') {
+        const res = await supabase.from('vendor_tests').delete().eq('id', testId);
+        if (res.error) return { error: res.error.message };
+        void load();
+        return {};
+      }
+      const nextTests = testsRef.current.filter((t) => t.id !== testId);
+      commitLocalSupply(vendorsRef.current, capabilitiesRef.current, nextTests);
+      return {};
+    },
+    [commitLocalSupply, isLocalRecord, load],
+  );
+
+  const resetBaselineData = useCallback(async () => {
+    clearLocalSupply();
+    const fresh = buildMarketBaseline(categoriesRef.current);
+    commitLocalSupply(fresh.vendors, fresh.capabilities, fresh.tests);
+  }, [commitLocalSupply]);
+
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setLoading(false);
@@ -265,7 +637,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'records' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'vendors' }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'vendor_capabilities' }, scheduleRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'vendor_capabilities' },
+        scheduleRefresh,
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'vendor_tests' }, scheduleRefresh)
       .subscribe();
 
@@ -282,7 +658,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       vendors,
       capabilities,
       tests,
-      supplyReady,
+      supplyReady: true,
+      supplyMode,
       supplyError,
       displayCurrency,
       setDisplayCurrency,
@@ -297,6 +674,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       dismissNotice,
       clearUnread,
       pushNotice,
+      saveVendor,
+      updateVendorStatus,
+      setVendorArchived,
+      saveVendorCapabilities,
+      saveVendorTest,
+      deleteVendorTest,
+      resetBaselineData,
     }),
     [
       categories,
@@ -304,7 +688,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       vendors,
       capabilities,
       tests,
-      supplyReady,
+      supplyMode,
       supplyError,
       displayCurrency,
       setDisplayCurrency,
@@ -319,6 +703,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       dismissNotice,
       clearUnread,
       pushNotice,
+      saveVendor,
+      updateVendorStatus,
+      setVendorArchived,
+      saveVendorCapabilities,
+      saveVendorTest,
+      deleteVendorTest,
+      resetBaselineData,
     ],
   );
 

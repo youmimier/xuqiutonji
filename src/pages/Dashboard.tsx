@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EChart from '../components/EChart';
-import SupplySetupBanner from '../components/SupplySetupBanner';
 import { useData } from '../lib/store';
 import {
   CATEGORY_SUPPLY_LABEL,
@@ -401,10 +400,7 @@ export default function Dashboard() {
       )}
 
       {/* 供应链情报联动速览 */}
-      {!supplyReady ? (
-        <SupplySetupBanner compact />
-      ) : (
-        supplySnapshot && (
+      {supplySnapshot && (
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
             <section className="card overflow-hidden">
               <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3.5">
@@ -527,7 +523,6 @@ export default function Dashboard() {
               )}
             </section>
           </div>
-        )
       )}
     </div>
   );

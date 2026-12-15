@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal';
-import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
 import {
   convertPrice,
@@ -64,7 +63,7 @@ export default function VendorDetailModal({
   onConfigCapabilities: () => void;
   onAddTest: () => void;
 }) {
-  const { categories, records, tests, displayCurrency, usdToCny, refresh } = useData();
+  const { categories, records, tests, displayCurrency, usdToCny, updateVendorStatus } = useData();
   const [tab, setTab] = useState<Tab>('overview');
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
@@ -105,9 +104,8 @@ export default function VendorDetailModal({
 
   async function changeStatus(nextStatus: VendorStatus) {
     setUpdatingStatus(true);
-    await supabase.from('vendors').update({ status: nextStatus }).eq('id', vendor.id);
+    await updateVendorStatus(vendor.id, nextStatus);
     setUpdatingStatus(false);
-    void refresh();
   }
 
   return (

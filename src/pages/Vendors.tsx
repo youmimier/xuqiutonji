@@ -2,11 +2,9 @@ import { useMemo, useState } from 'react';
 import CapabilityMatrixModal from '../components/CapabilityMatrixModal';
 import CurrencyBar from '../components/CurrencyBar';
 import Modal from '../components/Modal';
-import SupplySetupBanner from '../components/SupplySetupBanner';
 import TestLogModal from '../components/TestLogModal';
 import VendorDetailModal from '../components/VendorDetailModal';
 import VendorFormModal from '../components/VendorFormModal';
-import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
 import {
   buildVendorInsights,
@@ -34,11 +32,11 @@ export default function Vendors() {
     vendors,
     capabilities,
     tests,
-    supplyReady,
-    supplyError,
+    supplyMode,
     displayCurrency,
     usdToCny,
-    refresh,
+    setVendorArchived,
+    resetBaselineData,
   } = useData();
 
   const [query, setQuery] = useState('');
@@ -136,17 +134,15 @@ export default function Vendors() {
   async function confirmArchive() {
     if (!archiving) return;
     setBusy(true);
-    await supabase.from('vendors').update({ is_archived: true }).eq('id', archiving.id);
+    await setVendorArchived(archiving.id, true);
     setBusy(false);
     setArchiving(null);
-    void refresh();
   }
 
   async function restoreVendor(v: Vendor) {
     setBusy(true);
-    await supabase.from('vendors').update({ is_archived: false }).eq('id', v.id);
+    await setVendorArchived(v.id, false);
     setBusy(false);
-    void refresh();
   }
 
   return (
@@ -160,33 +156,33 @@ export default function Vendors() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CurrencyBar />
-          {supplyReady && (
+          {supplyMode === 'local' && (
             <button
               type="button"
-              className="btn-primary"
-              onClick={() => {
-                setEditing(null);
-                setFormOpen(true);
-              }}
+              className="btn-ghost text-xs"
+              onClick={() => void resetBaselineData()}
+              title="恢复默认 7 家主流平台基线情报"
             >
-              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M8 3v10M3 8h10" strokeLinecap="round" />
-              </svg>
-              新增上游平台
+              重置默认情报
             </button>
           )}
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              setEditing(null);
+              setFormOpen(true);
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M8 3v10M3 8h10" strokeLinecap="round" />
+            </svg>
+            新增上游平台
+          </button>
         </div>
       </div>
 
-      {!supplyReady && <SupplySetupBanner />}
-      {supplyError && (
-        <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-600/20">
-          {supplyError}
-        </div>
-      )}
-
-      {supplyReady && (
-        <>
+      <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="card p-4">
               <div className="text-xs text-slate-500">收录平台总数</div>
@@ -576,8 +572,7 @@ export default function Vendors() {
               )}
             </div>
           )}
-        </>
-      )}
+      </div>
 
       <VendorFormModal
         open={formOpen}

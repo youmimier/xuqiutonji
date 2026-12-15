@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import Modal from './Modal';
-import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
 import {
   REGION_LABEL,
@@ -48,7 +47,7 @@ export default function VendorFormModal({
   onClose: () => void;
   onSaved?: (savedVendor: Vendor) => void;
 }) {
-  const { pushNotice, refresh } = useData();
+  const { pushNotice, saveVendor } = useData();
   const [form, setForm] = useState<VendorInput>(EMPTY_VENDOR);
   const [initKey, setInitKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -90,15 +89,10 @@ export default function VendorFormModal({
       summary: form.summary.trim(),
     };
 
-    const res = vendor
-      ? await supabase.from('vendors').update(payload).eq('id', vendor.id).select().single()
-      : await supabase.from('vendors').insert(payload).select().single();
-
+    const res = await saveVendor(payload, vendor?.id);
     setSaving(false);
     if (res.error) {
-      setError(
-        res.error.message.includes('duplicate') ? `平台「${name}」已存在` : res.error.message,
-      );
+      setError(res.error);
       return;
     }
 
@@ -106,10 +100,9 @@ export default function VendorFormModal({
       title: vendor ? '已更新上游平台' : '已新增上游平台',
       account: name,
       categoryName: VENDOR_STATUS_LABEL[payload.status],
-      description: payload.summary || payload.pros || '已同步至供应链情报库',
+      description: payload.summary || payload.pros || '已更新至供应链情报库',
     });
-    void refresh();
-    if (res.data) onSaved?.(res.data as Vendor);
+    if (res.data) onSaved?.(res.data);
     onClose();
   }
 

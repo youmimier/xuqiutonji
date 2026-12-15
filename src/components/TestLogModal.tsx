@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import Modal from './Modal';
-import { supabase, todayISO } from '../lib/supabase';
+import { todayISO } from '../lib/supabase';
 import { useData } from '../lib/store';
 import {
   STABILITY_STATUS_LABEL,
@@ -34,7 +34,7 @@ export default function TestLogModal({
   defaultCategoryId?: string;
   onClose: () => void;
 }) {
-  const { vendors, categories, capabilities, pushNotice, refresh } = useData();
+  const { vendors, categories, pushNotice, saveVendorTest } = useData();
   const [form, setForm] = useState<FormState>({
     vendor_id: '',
     category_id: '',
@@ -127,47 +127,12 @@ export default function TestLogModal({
       summary: form.summary.trim(),
     };
 
-    const res = testRow
-      ? await supabase.from('vendor_tests').update(payload).eq('id', testRow.id)
-      : await supabase.from('vendor_tests').insert(payload);
-
-    if (res.error) {
-      setSaving(false);
-      return setError(res.error.message);
-    }
-
-    // 可选：把本次实测成功率/耗时同步回写到平台能力矩阵，保持报价与实测一致
-    if (form.syncCapability && form.category_id && (sr !== null || lat !== null)) {
-      const existing = capabilities.find(
-        (c) => c.vendor_id === form.vendor_id && c.category_id === form.category_id,
-      );
-      const vendor = vendors.find((v) => v.id === form.vendor_id);
-      if (existing) {
-        await supabase
-          .from('vendor_capabilities')
-          .update({
-            ...(sr !== null ? { success_rate: sr } : {}),
-            ...(lat !== null ? { avg_latency_sec: lat } : {}),
-            last_verified_at: form.test_date,
-          })
-          .eq('id', existing.id);
-      } else {
-        await supabase.from('vendor_capabilities').upsert(
-          {
-            vendor_id: form.vendor_id,
-            category_id: form.category_id,
-            support_level: form.stability_status === 'stable' ? 'supported' : 'beta',
-            currency: vendor?.region === 'domestic' ? 'CNY' : 'USD',
-            success_rate: sr,
-            avg_latency_sec: lat,
-            last_verified_at: form.test_date,
-          },
-          { onConflict: 'vendor_id,category_id' },
-        );
-      }
-    }
-
+    const res = await saveVendorTest(payload, testRow?.id, form.syncCapability);
     setSaving(false);
+    if (res.error) {
+      return setError(res.error);
+    }
+
     const vendorName = vendors.find((v) => v.id === form.vendor_id)?.name ?? '上游平台';
     const catName =
       categories.find((c) => c.id === form.category_id)?.name ?? '综合稳定性测试';
@@ -178,7 +143,6 @@ export default function TestLogModal({
       description:
         sr !== null ? `成功率 ${sr}% · ${STABILITY_STATUS_LABEL[form.stability_status]}` : form.summary,
     });
-    void refresh();
     onClose();
   }
 

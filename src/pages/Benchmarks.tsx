@@ -1,9 +1,7 @@
 import { useMemo, useState } from 'react';
 import EChart from '../components/EChart';
 import Modal from '../components/Modal';
-import SupplySetupBanner from '../components/SupplySetupBanner';
 import TestLogModal from '../components/TestLogModal';
-import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
 import {
   STABILITY_STATUS_LABEL,
@@ -15,7 +13,7 @@ import {
 const PALETTE = ['#2563eb', '#10b981', '#f97316', '#8b5cf6', '#ef4444', '#06b6d4', '#ec4899'];
 
 export default function Benchmarks() {
-  const { vendors, categories, tests, supplyReady, supplyError, refresh } = useData();
+  const { vendors, categories, tests, deleteVendorTest } = useData();
 
   const [vendorFilter, setVendorFilter] = useState('');
   const [catFilter, setCatFilter] = useState('');
@@ -213,10 +211,9 @@ export default function Benchmarks() {
   async function confirmDelete() {
     if (!deleting) return;
     setDeleteBusy(true);
-    await supabase.from('vendor_tests').delete().eq('id', deleting.id);
+    await deleteVendorTest(deleting.id);
     setDeleteBusy(false);
     setDeleting(null);
-    void refresh();
   }
 
   return (
@@ -228,33 +225,23 @@ export default function Benchmarks() {
             持续记录各上游平台在不同验证码上的压测成功率、响应耗时与波动故障，用实测数据支撑选型
           </p>
         </div>
-        {supplyReady && (
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={vendors.filter((v) => !v.is_archived).length === 0}
-            onClick={() => {
-              setEditing(null);
-              setModalOpen(true);
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M8 3v10M3 8h10" strokeLinecap="round" />
-            </svg>
-            录入实测记录
-          </button>
-        )}
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={vendors.filter((v) => !v.is_archived).length === 0}
+          onClick={() => {
+            setEditing(null);
+            setModalOpen(true);
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M8 3v10M3 8h10" strokeLinecap="round" />
+          </svg>
+          录入实测记录
+        </button>
       </div>
 
-      {!supplyReady && <SupplySetupBanner />}
-      {supplyError && (
-        <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-600/20">
-          {supplyError}
-        </div>
-      )}
-
-      {supplyReady && (
-        <>
+      <div className="space-y-5">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div className="card p-4">
               <div className="text-xs text-slate-500">实测记录数</div>
@@ -454,8 +441,7 @@ export default function Benchmarks() {
               </table>
             </div>
           </div>
-        </>
-      )}
+      </div>
 
       <TestLogModal
         open={modalOpen}

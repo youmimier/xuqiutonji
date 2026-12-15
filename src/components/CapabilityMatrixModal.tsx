@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import Modal from './Modal';
-import { supabase, todayISO } from '../lib/supabase';
+import { todayISO } from '../lib/supabase';
 import { useData } from '../lib/store';
 import {
   SUPPORT_LEVEL_LABEL,
@@ -31,7 +31,7 @@ export default function CapabilityMatrixModal({
   vendor: Vendor | null;
   onClose: () => void;
 }) {
-  const { categories, records, capabilities, pushNotice, refresh } = useData();
+  const { categories, records, capabilities, pushNotice, saveVendorCapabilities } = useData();
   const [drafts, setDrafts] = useState<Record<string, DraftRow>>({});
   const [initKey, setInitKey] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -168,32 +168,18 @@ export default function CapabilityMatrixModal({
       });
     }
 
-    if (toUpsert.length > 0) {
-      const res = await supabase
-        .from('vendor_capabilities')
-        .upsert(toUpsert, { onConflict: 'vendor_id,category_id' });
-      if (res.error) {
-        setSaving(false);
-        return setError(res.error.message);
-      }
-    }
-
-    if (toDeleteIds.length > 0) {
-      const res = await supabase.from('vendor_capabilities').delete().in('id', toDeleteIds);
-      if (res.error) {
-        setSaving(false);
-        return setError(res.error.message);
-      }
-    }
-
+    const res = await saveVendorCapabilities(vendor.id, toUpsert, toDeleteIds);
     setSaving(false);
+    if (res.error) {
+      return setError(res.error);
+    }
+
     pushNotice({
       title: '能力与报价已更新',
       account: vendor.name,
       categoryName: `已配置 ${toUpsert.length} 类能力`,
       description: '供需匹配与比价矩阵已同步刷新',
     });
-    void refresh();
     onClose();
   }
 
