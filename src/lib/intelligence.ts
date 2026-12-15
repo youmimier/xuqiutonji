@@ -575,6 +575,165 @@ export function buildVendorInsights(
   });
 }
 
+export interface ExecutiveRecommendation {
+  totalDemands: number;
+  unmetDemands: number;
+  solvableDemands: number;
+  solvablePct: number;
+  coveredCategoryCount: number;
+  activeCategoryCount: number;
+  gapCategories: CategorySupplyInsight[];
+  top3Categories: CategorySupplyInsight[];
+  top3SharePct: number;
+  /** 按公司真实需求占比加权计算的「最优组合路由」有效千次成本 */
+  optimalComboEffectivePer1k: number | null;
+  /** 按公司真实需求占比加权计算的「市场均价」有效千次成本 */
+  marketAvgEffectivePer1k: number | null;
+  /** 按公司真实需求占比加权计算的「高价单一方案」有效千次成本 */
+  highBenchmarkEffectivePer1k: number | null;
+  /** 组合方案相对高价基准节省百分比 */
+  savingsPctVsHigh: number;
+  /** 组合方案相对市场均价节省百分比 */
+  savingsPctVsAvg: number;
+  recommendedAvgSuccessRate: number | null;
+  recommendedAvgLatency: number | null;
+  primaryPick: VendorInsight | null;
+  costSaverPick: VendorInsight | null;
+  backupPick: VendorInsight | null;
+}
+
+/** 计算面向管理层的加权成本测算与组合选型结论（完全基于实时需求占比动态计算） */
+export function buildExecutiveSummary(
+  categoryInsights: CategorySupplyInsight[],
+  vendorInsights: VendorInsight[],
+  records: RecordRow[],
+): ExecutiveRecommendation {
+  const totalDemands = records.length;
+  const unmetDemands = records.filter((r) => r.result !== 'supported').length;
+  const activeCats = categoryInsights.filter((c) => !c.category.is_deleted);
+  const coveredCategoryCount = activeCats.filter((c) => c.usableCapabilities.length > 0).length;
+  const gapCategories = categoryInsights.filter((c) => c.supplyState === 'gap' && c.totalDemands > 0);
+
+  const solvableCatIds = new Set(
+    categoryInsights.filter((c) => c.usableCapabilities.length > 0).map((c) => c.category.id),
+  );
+  const solvableDemands = records.filter((r) => solvableCatIds.has(r.category_id)).length;
+  const solvablePct = totalDemands ? Math.round((solvableDemands / totalDemands) * 1000) / 10 : 0;
+
+  const byDemandDesc = [...categoryInsights]
+    .filter((c) => c.totalDemands > 0)
+    .sort((a, b) => b.totalDemands - a.totalDemands);
+  const top3Categories = byDemandDesc.slice(0, 3);
+  const top3Count = top3Categories.reduce((s, c) => s + c.totalDemands, 0);
+  const top3SharePct = totalDemands ? Math.round((top3Count / totalDemands) * 1000) / 10 : 0;
+
+  // 按每类真实需求数量作为权重，计算「最优组合路由」vs「市场均价」vs「高价基准」的有效成功千次成本
+  let weightSum = 0;
+  let optWeightedSum = 0;
+  let avgWeightedSum = 0;
+  let highWeightedSum = 0;
+  let bestSrWeightedSum = 0;
+  let bestSrWeight = 0;
+  let bestLatWeightedSum = 0;
+  let bestLatWeight = 0;
+
+  for (const cat of categoryInsights) {
+    const w = cat.totalDemands > 0 ? cat.totalDemands : totalDemands === 0 ? 1 : 0;
+    if (w === 0 || cat.usableCapabilities.length === 0) continue;
+
+    const effectivePrices: number[] = [];
+    for (const item of cat.usableCapabilities) {
+      if (item.convertedPrice === null) continue;
+      const sr = toNum(item.capability.success_rate) ?? item.vendor.stability_score * 18;
+      const eff = item.convertedPrice / Math.max(0.5, sr / 100);
+      effectivePrices.push(eff);
+    }
+    if (effectivePrices.length > 0) {
+      const minEff = Math.min(...effectivePrices);
+      const maxEff = Math.max(...effectivePrices);
+      const avgEff = effectivePrices.reduce((a, b) => a + b, 0) / effectivePrices.length;
+      optWeightedSum += minEff * w;
+      avgWeightedSum += avgEff * w;
+      highWeightedSum += maxEff * w;
+      weightSum += w;
+    }
+
+    if (cat.bestSuccessRate !== null) {
+      bestSrWeightedSum += cat.bestSuccessRate * w;
+      bestSrWeight += w;
+    }
+    if (cat.fastestLatency !== null) {
+      bestLatWeightedSum += cat.fastestLatency * w;
+      bestLatWeight += w;
+    }
+  }
+
+  const optimalComboEffectivePer1k = weightSum > 0 ? optWeightedSum / weightSum : null;
+  const marketAvgEffectivePer1k = weightSum > 0 ? avgWeightedSum / weightSum : null;
+  const highBenchmarkEffectivePer1k = weightSum > 0 ? highWeightedSum / weightSum : null;
+
+  const savingsPctVsHigh =
+    optimalComboEffectivePer1k !== null &&
+    highBenchmarkEffectivePer1k !== null &&
+    highBenchmarkEffectivePer1k > 0
+      ? Math.round((1 - optimalComboEffectivePer1k / highBenchmarkEffectivePer1k) * 100)
+      : 0;
+
+  const savingsPctVsAvg =
+    optimalComboEffectivePer1k !== null &&
+    marketAvgEffectivePer1k !== null &&
+    marketAvgEffectivePer1k > 0
+      ? Math.round((1 - optimalComboEffectivePer1k / marketAvgEffectivePer1k) * 100)
+      : 0;
+
+  const activeRanking = [...vendorInsights]
+    .filter((v) => !v.vendor.is_archived && v.vendor.status !== 'rejected')
+    .sort((a, b) => b.score.total - a.score.total || b.coveredTotalDemands - a.coveredTotalDemands);
+
+  const primaryPick = activeRanking[0] ?? null;
+
+  const costSaverPick =
+    [...activeRanking]
+      .filter((v) => v.vendor.id !== primaryPick?.vendor.id && v.avgConvertedPrice !== null)
+      .sort((a, b) => (a.avgConvertedPrice ?? 999) - (b.avgConvertedPrice ?? 999))[0] ?? null;
+
+  const backupPick =
+    activeRanking.find(
+      (v) =>
+        v.vendor.id !== primaryPick?.vendor.id &&
+        v.vendor.id !== costSaverPick?.vendor.id &&
+        (v.vendor.status === 'backup' || v.usableCapabilities.length >= 5),
+    ) ??
+    activeRanking.find(
+      (v) => v.vendor.id !== primaryPick?.vendor.id && v.vendor.id !== costSaverPick?.vendor.id,
+    ) ??
+    null;
+
+  return {
+    totalDemands,
+    unmetDemands,
+    solvableDemands,
+    solvablePct,
+    coveredCategoryCount,
+    activeCategoryCount: activeCats.length,
+    gapCategories,
+    top3Categories,
+    top3SharePct,
+    optimalComboEffectivePer1k,
+    marketAvgEffectivePer1k,
+    highBenchmarkEffectivePer1k,
+    savingsPctVsHigh,
+    savingsPctVsAvg,
+    recommendedAvgSuccessRate:
+      bestSrWeight > 0 ? Math.round((bestSrWeightedSum / bestSrWeight) * 10) / 10 : null,
+    recommendedAvgLatency:
+      bestLatWeight > 0 ? Math.round((bestLatWeightedSum / bestLatWeight) * 10) / 10 : null,
+    primaryPick,
+    costSaverPick,
+    backupPick,
+  };
+}
+
 /** 获取前端可一键复制执行的供应链升级 SQL */
 export const SUPPLY_HUB_MIGRATION_SQL = `-- 验证码供应链情报中心（CAPTCHA Intelligence Hub）数据库升级脚本
 -- 在 Supabase SQL Editor 粘贴执行一次即可（不影响原有需求表数据）

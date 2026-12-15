@@ -22,7 +22,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         to: '/',
-        label: '情报总览',
+        label: '决策分析大屏',
         icon: <path d="M3 13h4v7H3v-7Zm5-9h4v16H8V4Zm5 5h4v11h-4V9Z" fill="currentColor" />,
       },
       {
