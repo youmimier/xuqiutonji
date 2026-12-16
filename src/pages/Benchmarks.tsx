@@ -375,7 +375,7 @@ export default function Benchmarks() {
                     <tr>
                       <td colSpan={10} className="px-4 py-16 text-center text-slate-400">
                         {tests.length === 0
-                          ? '暂无实测记录，先在「上游平台库」新增平台后即可录入压测稳定性数据'
+                          ? '暂无内部压测记录（已清除所有估算示例数据，仅展示团队真实跑出的压测结果；点击右上角「录入实测记录」开始登记）'
                           : '没有符合筛选条件的实测记录'}
                       </td>
                     </tr>

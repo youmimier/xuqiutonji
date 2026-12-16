@@ -292,7 +292,7 @@ export default function Sourcing() {
     [comparisonRows],
   );
 
-  // 月度真实成本对比测算：按选中类型（或全部类型均价）结合成功率折算有效成功单价
+  // 月度成本对比测算：严格基于官方公开单价；仅当该平台明确公开或实测了成功率时才附带折算，绝不虚构未公开成功率
   const costRows = useMemo(() => {
     const byVendor = new Map<
       string,
@@ -319,12 +319,11 @@ export default function Sourcing() {
 
     const items = [...byVendor.values()].map((x) => {
       const nominalPer1k = x.prices.reduce((a, b) => a + b, 0) / x.prices.length;
-      const successRate =
-        x.rates.length > 0
-          ? x.rates.reduce((a, b) => a + b, 0) / x.rates.length
-          : Math.min(96, x.vendor.stability_score * 18 + 6);
-      const effectivePer1k = nominalPer1k / Math.max(0.5, successRate / 100);
-      const monthlyCost = effectivePer1k * monthlyK;
+      const successRate: number | null =
+        x.rates.length > 0 ? x.rates.reduce((a, b) => a + b, 0) / x.rates.length : null;
+      const effectivePer1k =
+        successRate !== null ? nominalPer1k / Math.max(0.5, successRate / 100) : nominalPer1k;
+      const monthlyCost = nominalPer1k * monthlyK;
       const avgLatency =
         x.latencies.length > 0
           ? x.latencies.reduce((a, b) => a + b, 0) / x.latencies.length
@@ -875,10 +874,21 @@ export default function Sourcing() {
                               )}
                             </td>
                             <td className="whitespace-nowrap px-3 py-2.5 tabular-nums font-medium text-slate-800">
-                              {cap.success_rate !== null ? `${cap.success_rate}%` : '—'}
+                              {cap.success_rate !== null ? (
+                                <span>
+                                  {cap.success_rate}%
+                                  {cap.metric_source === 'official' && (
+                                    <span className="ml-1 text-[10px] font-normal text-slate-400">
+                                      (官网)
+                                    </span>
+                                  )}
+                                </span>
+                              ) : (
+                                <span className="font-normal text-slate-400">未公开</span>
+                              )}
                             </td>
                             <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-600">
-                              {cap.avg_latency_sec !== null ? `${cap.avg_latency_sec}s` : '—'}
+                              {cap.avg_latency_sec !== null ? `${cap.avg_latency_sec}s` : '未公开'}
                             </td>
                             <td className="whitespace-nowrap px-3 py-2.5">
                               {vi?.latestStability ? (
@@ -929,17 +939,17 @@ export default function Sourcing() {
             <section className="card overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
                 <div>
-                  <h2 className="text-base font-semibold text-slate-900">
-                    三、月度真实成本对比测算
-                    {selectedInsight && (
-                      <span className="ml-2 rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
-                        {selectedInsight.category.name}
-                      </span>
-                    )}
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    已按实测成功率折算失败重试损耗（有效千次价 = 标称价 ÷ 成功率），直接看真实月账单差异
-                  </p>
+                    <h2 className="text-base font-semibold text-slate-900">
+                      三、月度官方账单成本对比测算
+                      {selectedInsight && (
+                        <span className="ml-2 rounded-md bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700">
+                          {selectedInsight.category.name}
+                        </span>
+                      )}
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      严格按官方公开千次单价测算月账单（未公开成功率的平台不虚构折算，已公开/实测平台额外列出折算参考价）
+                    </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-slate-500">预估月调用量：</span>
@@ -984,11 +994,11 @@ export default function Sourcing() {
                     <thead className="bg-slate-50 text-slate-500">
                       <tr>
                         <th className="px-4 py-2.5 font-medium">上游平台</th>
-                        <th className="px-3 py-2.5 font-medium">标称千次价</th>
-                        <th className="px-3 py-2.5 font-medium">实测成功率</th>
-                        <th className="px-3 py-2.5 font-medium">有效成功千次价</th>
-                        <th className="px-3 py-2.5 font-medium">预估月成本</th>
-                        <th className="px-4 py-2.5 text-right font-medium">相比最高价节省</th>
+                        <th className="px-3 py-2.5 font-medium">官方千次价</th>
+                        <th className="px-3 py-2.5 font-medium">成功率（口径）</th>
+                        <th className="px-3 py-2.5 font-medium">折算参考价</th>
+                        <th className="px-3 py-2.5 font-medium">官方标价月账单</th>
+                        <th className="px-4 py-2.5 text-right font-medium">相比最高价差额</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1012,10 +1022,18 @@ export default function Sourcing() {
                             {formatPrice(row.nominalPer1k, displayCurrency)}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-700">
-                            {row.successRate.toFixed(1)}%
+                            {row.successRate !== null ? (
+                              <span>{row.successRate.toFixed(1)}%</span>
+                            ) : (
+                              <span className="text-slate-400">未公开</span>
+                            )}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2.5 font-medium tabular-nums text-slate-900">
-                            {formatPrice(row.effectivePer1k, displayCurrency)}
+                            {row.successRate !== null ? (
+                              formatPrice(row.effectivePer1k, displayCurrency)
+                            ) : (
+                              <span className="font-normal text-slate-400">待实测</span>
+                            )}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2.5 font-semibold tabular-nums text-brand-700">
                             {CURRENCY_SYMBOL[displayCurrency]}

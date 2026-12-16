@@ -200,7 +200,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setCapabilities(nextCaps);
       setTests(nextTests);
       saveLocalSupply({
-        version: 1,
+        version: 2,
         vendors: nextVendors,
         capabilities: nextCaps,
         tests: nextTests,
@@ -343,7 +343,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   // ---------- 统一供应链写入（cloud 自动写 Supabase，local 自动写 localStorage）----------
 
   const isLocalRecord = useCallback(
-    (id?: string) => supplyModeRef.current === 'local' || Boolean(id?.startsWith('baseline-')),
+    (id?: string) =>
+      supplyModeRef.current === 'local' ||
+      Boolean(id?.startsWith('baseline-') || id?.startsWith('verified-') || id?.startsWith('local-')),
     [],
   );
 

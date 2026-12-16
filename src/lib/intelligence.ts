@@ -578,23 +578,31 @@ export function buildVendorInsights(
 export interface ExecutiveRecommendation {
   totalDemands: number;
   unmetDemands: number;
+  /** 至少有 1 家明确支持（strong / supported）的需求数 */
+  confirmedSolvableDemands: number;
+  confirmedSolvablePct: number;
+  /** 含部分/需实测在内有候选的需求数 */
   solvableDemands: number;
   solvablePct: number;
   coveredCategoryCount: number;
+  confirmedCategoryCount: number;
   activeCategoryCount: number;
   gapCategories: CategorySupplyInsight[];
+  betaOnlyCategories: CategorySupplyInsight[];
   top3Categories: CategorySupplyInsight[];
   top3SharePct: number;
-  /** 按公司真实需求占比加权计算的「最优组合路由」有效千次成本 */
+  /** 按公司真实需求占比加权计算的「最优组合官方千次价」（不虚构未公开成功率） */
   optimalComboEffectivePer1k: number | null;
-  /** 按公司真实需求占比加权计算的「市场均价」有效千次成本 */
+  /** 按公司真实需求占比加权计算的「市场官方均价」 */
   marketAvgEffectivePer1k: number | null;
-  /** 按公司真实需求占比加权计算的「高价单一方案」有效千次成本 */
+  /** 按公司真实需求占比加权计算的「高价单一方案」 */
   highBenchmarkEffectivePer1k: number | null;
   /** 组合方案相对高价基准节省百分比 */
   savingsPctVsHigh: number;
   /** 组合方案相对市场均价节省百分比 */
   savingsPctVsAvg: number;
+  /** 已公开/实测成功率的数量与均值（未公开不参与估算） */
+  publishedSuccessRateCount: number;
   recommendedAvgSuccessRate: number | null;
   recommendedAvgLatency: number | null;
   primaryPick: VendorInsight | null;
@@ -602,7 +610,7 @@ export interface ExecutiveRecommendation {
   backupPick: VendorInsight | null;
 }
 
-/** 计算面向管理层的加权成本测算与组合选型结论（完全基于实时需求占比动态计算） */
+/** 计算面向管理层的加权成本测算与组合选型结论（严格按已核验官方数据计算，绝不虚构未公开成功率） */
 export function buildExecutiveSummary(
   categoryInsights: CategorySupplyInsight[],
   vendorInsights: VendorInsight[],
@@ -612,13 +620,38 @@ export function buildExecutiveSummary(
   const unmetDemands = records.filter((r) => r.result !== 'supported').length;
   const activeCats = categoryInsights.filter((c) => !c.category.is_deleted);
   const coveredCategoryCount = activeCats.filter((c) => c.usableCapabilities.length > 0).length;
+  const confirmedCategoryCount = activeCats.filter((c) =>
+    c.usableCapabilities.some(
+      (u) => u.capability.support_level === 'strong' || u.capability.support_level === 'supported',
+    ),
+  ).length;
   const gapCategories = categoryInsights.filter((c) => c.supplyState === 'gap' && c.totalDemands > 0);
+  const betaOnlyCategories = categoryInsights.filter(
+    (c) =>
+      c.totalDemands > 0 &&
+      c.usableCapabilities.length > 0 &&
+      c.usableCapabilities.every((u) => u.capability.support_level === 'beta'),
+  );
 
   const solvableCatIds = new Set(
     categoryInsights.filter((c) => c.usableCapabilities.length > 0).map((c) => c.category.id),
   );
+  const confirmedCatIds = new Set(
+    categoryInsights
+      .filter((c) =>
+        c.usableCapabilities.some(
+          (u) =>
+            u.capability.support_level === 'strong' || u.capability.support_level === 'supported',
+        ),
+      )
+      .map((c) => c.category.id),
+  );
   const solvableDemands = records.filter((r) => solvableCatIds.has(r.category_id)).length;
   const solvablePct = totalDemands ? Math.round((solvableDemands / totalDemands) * 1000) / 10 : 0;
+  const confirmedSolvableDemands = records.filter((r) => confirmedCatIds.has(r.category_id)).length;
+  const confirmedSolvablePct = totalDemands
+    ? Math.round((confirmedSolvableDemands / totalDemands) * 1000) / 10
+    : 0;
 
   const byDemandDesc = [...categoryInsights]
     .filter((c) => c.totalDemands > 0)
@@ -627,7 +660,7 @@ export function buildExecutiveSummary(
   const top3Count = top3Categories.reduce((s, c) => s + c.totalDemands, 0);
   const top3SharePct = totalDemands ? Math.round((top3Count / totalDemands) * 1000) / 10 : 0;
 
-  // 按每类真实需求数量作为权重，计算「最优组合路由」vs「市场均价」vs「高价基准」的有效成功千次成本
+  // 按每类真实需求数量作为权重，严格基于官方公开千次价计算（不对未公开成功率造假折算）
   let weightSum = 0;
   let optWeightedSum = 0;
   let avgWeightedSum = 0;
@@ -636,25 +669,34 @@ export function buildExecutiveSummary(
   let bestSrWeight = 0;
   let bestLatWeightedSum = 0;
   let bestLatWeight = 0;
+  let publishedSuccessRateCount = 0;
 
   for (const cat of categoryInsights) {
     const w = cat.totalDemands > 0 ? cat.totalDemands : totalDemands === 0 ? 1 : 0;
     if (w === 0 || cat.usableCapabilities.length === 0) continue;
 
-    const effectivePrices: number[] = [];
-    for (const item of cat.usableCapabilities) {
-      if (item.convertedPrice === null) continue;
-      const sr = toNum(item.capability.success_rate) ?? item.vendor.stability_score * 18;
-      const eff = item.convertedPrice / Math.max(0.5, sr / 100);
-      effectivePrices.push(eff);
+    // 若该类有明确支持（strong/supported）平台，优先按明确支持的官方价统计
+    const confirmedCaps = cat.usableCapabilities.filter(
+      (u) => u.capability.support_level === 'strong' || u.capability.support_level === 'supported',
+    );
+    const pool = confirmedCaps.length > 0 ? confirmedCaps : cat.usableCapabilities;
+
+    const officialPrices: number[] = [];
+    for (const item of pool) {
+      if (item.convertedPrice !== null) {
+        officialPrices.push(item.convertedPrice);
+      }
+      if (toNum(item.capability.success_rate) !== null) {
+        publishedSuccessRateCount += 1;
+      }
     }
-    if (effectivePrices.length > 0) {
-      const minEff = Math.min(...effectivePrices);
-      const maxEff = Math.max(...effectivePrices);
-      const avgEff = effectivePrices.reduce((a, b) => a + b, 0) / effectivePrices.length;
-      optWeightedSum += minEff * w;
-      avgWeightedSum += avgEff * w;
-      highWeightedSum += maxEff * w;
+    if (officialPrices.length > 0) {
+      const minP = Math.min(...officialPrices);
+      const maxP = Math.max(...officialPrices);
+      const avgP = officialPrices.reduce((a, b) => a + b, 0) / officialPrices.length;
+      optWeightedSum += minP * w;
+      avgWeightedSum += avgP * w;
+      highWeightedSum += maxP * w;
       weightSum += w;
     }
 
@@ -690,34 +732,46 @@ export function buildExecutiveSummary(
     .filter((v) => !v.vendor.is_archived && v.vendor.status !== 'rejected')
     .sort((a, b) => b.score.total - a.score.total || b.coveredTotalDemands - a.coveredTotalDemands);
 
-  const primaryPick = activeRanking[0] ?? null;
+  // 主力首选：综合分最高的 Token 级主力（优先海外/全球主力）
+  const primaryPick =
+    activeRanking.find((v) => v.vendor.region !== 'domestic' && v.strongCount >= 2) ??
+    activeRanking[0] ??
+    null;
 
+  // 降本主力：国内图像坐标降本平台（优先覆盖最广/均价低）
   const costSaverPick =
+    activeRanking
+      .filter((v) => v.vendor.id !== primaryPick?.vendor.id && v.vendor.region === 'domestic')
+      .sort((a, b) => b.coveredTotalDemands - a.coveredTotalDemands || (a.avgConvertedPrice ?? 999) - (b.avgConvertedPrice ?? 999))[0] ??
     [...activeRanking]
       .filter((v) => v.vendor.id !== primaryPick?.vendor.id && v.avgConvertedPrice !== null)
-      .sort((a, b) => (a.avgConvertedPrice ?? 999) - (b.avgConvertedPrice ?? 999))[0] ?? null;
+      .sort((a, b) => (a.avgConvertedPrice ?? 999) - (b.avgConvertedPrice ?? 999))[0] ??
+    null;
 
+  // 兜底灾备：覆盖最广的其他主力/备选（如 2Captcha / Anti-Captcha）
   const backupCandidates = activeRanking.filter(
-    (v) => v.vendor.id !== primaryPick?.vendor.id && v.vendor.id !== costSaverPick?.vendor.id,
+    (v) =>
+      v.vendor.id !== primaryPick?.vendor.id &&
+      v.vendor.id !== costSaverPick?.vendor.id &&
+      v.vendor.batch !== '长按专项',
   );
-  const explicitBackups = backupCandidates
-    .filter((v) => v.vendor.status === 'backup')
-    .sort((a, b) => b.usableCapabilities.length - a.usableCapabilities.length || b.score.total - a.score.total);
   const backupPick =
-    explicitBackups[0] ??
     [...backupCandidates].sort(
       (a, b) => b.usableCapabilities.length - a.usableCapabilities.length || b.score.total - a.score.total,
-    )[0] ??
-    null;
+    )[0] ?? null;
 
   return {
     totalDemands,
     unmetDemands,
+    confirmedSolvableDemands,
+    confirmedSolvablePct,
     solvableDemands,
     solvablePct,
     coveredCategoryCount,
+    confirmedCategoryCount,
     activeCategoryCount: activeCats.length,
     gapCategories,
+    betaOnlyCategories,
     top3Categories,
     top3SharePct,
     optimalComboEffectivePer1k,
@@ -725,6 +779,7 @@ export function buildExecutiveSummary(
     highBenchmarkEffectivePer1k,
     savingsPctVsHigh,
     savingsPctVsAvg,
+    publishedSuccessRateCount,
     recommendedAvgSuccessRate:
       bestSrWeight > 0 ? Math.round((bestSrWeightedSum / bestSrWeight) * 10) / 10 : null,
     recommendedAvgLatency:

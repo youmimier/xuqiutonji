@@ -230,25 +230,50 @@ export default function VendorDetailModal({
           <div className="space-y-4">
             <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-3">
               <div className="rounded-lg border border-slate-200 p-3">
-                <div className="text-slate-400">结算方式</div>
+                <div className="text-slate-400">结算方式 / 最低充值</div>
                 <div className="mt-1 font-medium text-slate-800">
-                  {vendor.payment_methods || '未填写'}
+                  {vendor.payment_methods || '未公开'}
                 </div>
+                {vendor.min_topup && (
+                  <div className="mt-1 text-[11px] text-slate-500">最低充值：{vendor.min_topup}</div>
+                )}
               </div>
               <div className="rounded-lg border border-slate-200 p-3">
-                <div className="text-slate-400">商务 / 工单联系</div>
+                <div className="text-slate-400">商务 / 免费测试</div>
                 <div className="mt-1 font-medium text-slate-800">
-                  {vendor.contact_info || '未填写'}
+                  {vendor.contact_info || '未公开'}
                 </div>
+                {vendor.free_trial && (
+                  <div className="mt-1 text-[11px] text-slate-500">试用：{vendor.free_trial}</div>
+                )}
               </div>
               <div className="rounded-lg border border-slate-200 p-3">
-                <div className="text-slate-400">五维评分（稳/速/价/口/服）</div>
-                <div className="mt-1 font-medium tabular-nums text-slate-800">
-                  {vendor.stability_score} / {vendor.speed_score} / {vendor.cost_score} /{' '}
-                  {vendor.api_score} / {vendor.support_score}（均 {insight.avgRating}）
+                <div className="text-slate-400">并发 / 大陆直连</div>
+                <div className="mt-1 font-medium text-slate-800">
+                  {vendor.cn_direct || '未声明'}
                 </div>
+                {vendor.concurrency && (
+                  <div className="mt-1 text-[11px] text-slate-500">{vendor.concurrency}</div>
+                )}
               </div>
             </div>
+
+            {(vendor.billing_refund || vendor.discount_policy) && (
+              <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+                {vendor.billing_refund && (
+                  <div className="rounded-lg bg-amber-50/50 p-3 ring-1 ring-amber-600/15">
+                    <div className="font-semibold text-amber-900">计费与退款口径</div>
+                    <p className="mt-1 text-slate-700">{vendor.billing_refund}</p>
+                  </div>
+                )}
+                {vendor.discount_policy && (
+                  <div className="rounded-lg bg-slate-50 p-3 ring-1 ring-slate-200">
+                    <div className="font-semibold text-slate-800">量级折扣 / 返利政策</div>
+                    <p className="mt-1 text-slate-700">{vendor.discount_policy}</p>
+                  </div>
+                )}
+              </div>
+            )}
 
             {(vendor.pros || vendor.cons || vendor.summary) && (
               <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
@@ -275,75 +300,106 @@ export default function VendorDetailModal({
 
             <div className="overflow-hidden rounded-lg border border-slate-200">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500">
-                  <tr>
-                    <th className="px-3 py-2 font-medium">支持类型</th>
-                    <th className="px-3 py-2 font-medium">支持程度</th>
-                    <th className="px-3 py-2 font-medium">千次报价</th>
-                    <th className="px-3 py-2 font-medium">成功率</th>
-                    <th className="px-3 py-2 font-medium">平均耗时</th>
-                    <th className="px-3 py-2 font-medium">关联公司需求</th>
-                    <th className="px-3 py-2 font-medium">备注</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {insight.capabilities.length === 0 ? (
+                  <thead className="bg-slate-50 text-slate-500">
                     <tr>
-                      <td colSpan={7} className="px-3 py-8 text-center text-slate-400">
-                        暂未配置支持的能力与报价，点击左下角「维护能力与报价」快速添加
-                      </td>
+                      <th className="px-3 py-2 font-medium">支持类型 & TaskType</th>
+                      <th className="px-3 py-2 font-medium">支持程度</th>
+                      <th className="px-3 py-2 font-medium">官方千次价</th>
+                      <th className="px-3 py-2 font-medium">成功率 / 耗时</th>
+                      <th className="px-3 py-2 font-medium">返回与代理要求</th>
+                      <th className="px-3 py-2 font-medium">关联需求</th>
+                      <th className="px-3 py-2 font-medium">证据 / 备注</th>
                     </tr>
-                  ) : (
-                    insight.capabilities.map((cap) => {
-                      const d = demandByCat.get(cap.category_id) ?? { total: 0, unmet: 0 };
-                      const conv = convertPrice(
-                        cap.price_per_1k,
-                        cap.currency,
-                        displayCurrency,
-                        usdToCny,
-                      );
-                      return (
-                        <tr key={cap.id}>
-                          <td className="px-3 py-2.5 font-medium text-slate-900">
-                            {categoryName.get(cap.category_id) ?? '未知类型'}
-                          </td>
-                          <td className="px-3 py-2.5">
-                            <span
-                              className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${SUPPORT_LEVEL_STYLE[cap.support_level]}`}
-                            >
-                              {SUPPORT_LEVEL_LABEL[cap.support_level]}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2.5 tabular-nums text-slate-800">
-                            <div>{formatPrice(conv, displayCurrency)}</div>
-                            {cap.price_per_1k !== null && cap.currency !== displayCurrency && (
-                              <div className="text-[10px] text-slate-400">
-                                原价 {formatPrice(cap.price_per_1k, cap.currency)}
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {insight.capabilities.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-3 py-8 text-center text-slate-400">
+                          暂未配置支持的能力与报价，点击左下角「维护能力与报价」快速添加
+                        </td>
+                      </tr>
+                    ) : (
+                      insight.capabilities.map((cap) => {
+                        const d = demandByCat.get(cap.category_id) ?? { total: 0, unmet: 0 };
+                        const conv = convertPrice(
+                          cap.price_per_1k,
+                          cap.currency,
+                          displayCurrency,
+                          usdToCny,
+                        );
+                        return (
+                          <tr key={cap.id} className="align-top">
+                            <td className="px-3 py-2.5">
+                              <div className="font-medium text-slate-900">
+                                {categoryName.get(cap.category_id) ?? '未知类型'}
                               </div>
-                            )}
-                          </td>
-                          <td className="px-3 py-2.5 tabular-nums text-slate-700">
-                            {cap.success_rate !== null ? `${cap.success_rate}%` : '—'}
-                          </td>
-                          <td className="px-3 py-2.5 tabular-nums text-slate-700">
-                            {cap.avg_latency_sec !== null ? `${cap.avg_latency_sec}s` : '—'}
-                          </td>
-                          <td className="px-3 py-2.5 tabular-nums">
-                            <span className="text-slate-600">{d.total} 条</span>
-                            {d.unmet > 0 && (
-                              <span className="ml-1 font-medium text-rose-600">
-                                ({d.unmet} 未满足)
+                              {cap.task_type && (
+                                <div className="mt-0.5 text-[10px] text-slate-500">
+                                  {cap.task_type}
+                                </div>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5">
+                              <span
+                                className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${SUPPORT_LEVEL_STYLE[cap.support_level]}`}
+                              >
+                                {SUPPORT_LEVEL_LABEL[cap.support_level]}
                               </span>
-                            )}
-                          </td>
-                          <td className="max-w-[160px] truncate px-3 py-2.5 text-slate-500" title={cap.note}>
-                            {cap.note || '—'}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
+                            </td>
+                            <td className="px-3 py-2.5 tabular-nums text-slate-800">
+                              <div className="font-medium">{formatPrice(conv, displayCurrency)}</div>
+                              {cap.pricing_note ? (
+                                <div className="mt-0.5 max-w-[150px] text-[10px] text-slate-400">
+                                  {cap.pricing_note}
+                                </div>
+                              ) : (
+                                cap.price_per_1k !== null &&
+                                cap.currency !== displayCurrency && (
+                                  <div className="text-[10px] text-slate-400">
+                                    原价 {formatPrice(cap.price_per_1k, cap.currency)}
+                                  </div>
+                                )
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-700">
+                              <div>
+                                {cap.success_rate !== null
+                                  ? `${cap.success_rate}%${cap.metric_source === 'official' ? ' (官网)' : ''}`
+                                  : '未公开'}
+                              </div>
+                              <div className="text-[10px] text-slate-400">
+                                {cap.avg_latency_sec !== null ? `${cap.avg_latency_sec}s` : '耗时未公开'}
+                              </div>
+                            </td>
+                            <td className="max-w-[160px] px-3 py-2.5 text-[11px] text-slate-600">
+                              <div>{cap.return_format || '—'}</div>
+                              {cap.proxy_requirement && (
+                                <div className="mt-0.5 text-[10px] text-slate-400">
+                                  {cap.proxy_requirement}
+                                </div>
+                              )}
+                            </td>
+                            <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">
+                              <span className="text-slate-600">{d.total} 条</span>
+                              {d.unmet > 0 && (
+                                <span className="ml-1 font-medium text-rose-600">
+                                  ({d.unmet}未解)
+                                </span>
+                              )}
+                            </td>
+                            <td className="max-w-[160px] px-3 py-2.5 text-[11px] text-slate-500">
+                              <div>{cap.note || '—'}</div>
+                              {cap.evidence_source && (
+                                <div className="mt-0.5 truncate text-[10px] text-slate-400" title={cap.evidence_source}>
+                                  证据：{cap.evidence_source}
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
               </table>
             </div>
           </div>

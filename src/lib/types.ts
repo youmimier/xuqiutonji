@@ -87,6 +87,15 @@ export interface Vendor {
   pros: string;
   cons: string;
   summary: string;
+  /** 核验扩展字段（本地/前端富元数据展示，不影响数据库表结构） */
+  batch?: string;
+  price_url?: string;
+  min_topup?: string;
+  free_trial?: string;
+  discount_policy?: string;
+  cn_direct?: string;
+  concurrency?: string;
+  billing_refund?: string;
   is_archived: boolean;
   created_at: string;
   updated_at: string;
@@ -106,6 +115,14 @@ export interface VendorCapability {
   pricing_note: string;
   last_verified_at: string | null;
   note: string;
+  /** 核验扩展字段（逐项证据与口径标注） */
+  task_type?: string;
+  target_vendors?: string;
+  return_format?: string;
+  proxy_requirement?: string;
+  perf_note?: string;
+  evidence_source?: string;
+  metric_source?: 'tested' | 'official' | 'undisclosed';
   created_at: string;
   updated_at: string;
 }

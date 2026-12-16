@@ -343,6 +343,11 @@ export default function Vendors() {
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500">
                               {REGION_LABEL[vendor.region]}
                             </span>
+                            {vendor.batch && (
+                              <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">
+                                {vendor.batch}
+                              </span>
+                            )}
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400">
                             {vendor.payment_methods && <span>结算：{vendor.payment_methods}</span>}
@@ -411,15 +416,15 @@ export default function Vendors() {
                           </div>
                         </div>
                         <div className="rounded-lg border border-slate-100 bg-white px-2 py-2">
-                          <div className="text-[11px] text-slate-400">平均成功率</div>
+                          <div className="text-[11px] text-slate-400">成功率(口径)</div>
                           <div className="mt-0.5 font-semibold tabular-nums text-slate-800">
-                            {vi.avgSuccessRate !== null ? `${vi.avgSuccessRate}%` : '—'}
+                            {vi.avgSuccessRate !== null ? `官网 ${vi.avgSuccessRate}%` : '未公开'}
                           </div>
                         </div>
                         <div className="rounded-lg border border-slate-100 bg-white px-2 py-2">
-                          <div className="text-[11px] text-slate-400">平均耗时</div>
+                          <div className="text-[11px] text-slate-400">耗时(口径)</div>
                           <div className="mt-0.5 font-semibold tabular-nums text-slate-800">
-                            {vi.avgLatencySec !== null ? `${vi.avgLatencySec}s` : '—'}
+                            {vi.avgLatencySec !== null ? `${vi.avgLatencySec}s` : '未公开'}
                           </div>
                         </div>
                         <div className="rounded-lg border border-slate-100 bg-white px-2 py-2">
