@@ -161,10 +161,7 @@ export default function Layout() {
 
   // 标签页标题带上未读数，切到别的标签也能看到有新数据
   useEffect(() => {
-    document.title =
-      unread > 0
-        ? `(${unread}) 验证码供应链情报中心`
-        : '验证码供应链情报中心 · CAPTCHA Intelligence Hub';
+    document.title = unread > 0 ? `(${unread}) 用户需求统计` : '用户需求统计';
   }, [unread]);
 
   const navItem = ({ isActive }: { isActive: boolean }) =>
@@ -178,17 +175,10 @@ export default function Layout() {
     <div className="flex min-h-screen bg-white">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-slate-200 bg-slate-50 md:flex">
         <div className="flex h-14 items-center gap-2.5 border-b border-slate-200 px-4">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white shadow-sm">
-            CIH
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white shadow-sm">
+            需
           </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-semibold leading-tight text-slate-900">
-              验证码情报中心
-            </div>
-            <div className="truncate text-[10px] font-medium tracking-wide text-slate-400">
-              CAPTCHA Intelligence Hub
-            </div>
-          </div>
+          <span className="truncate text-sm font-semibold text-slate-900">用户需求统计</span>
         </div>
 
         <nav className="flex-1 space-y-5 p-3">
@@ -236,10 +226,10 @@ export default function Layout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur md:px-8">
           <div className="flex items-center gap-2 md:hidden">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600 text-[10px] font-bold text-white">
-              CIH
+            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-brand-600 text-xs font-bold text-white">
+              需
             </div>
-            <span className="text-sm font-semibold">验证码情报中心</span>
+            <span className="text-sm font-semibold">用户需求统计</span>
           </div>
           <div className="hidden md:block" />
           <div className="flex items-center gap-3">
