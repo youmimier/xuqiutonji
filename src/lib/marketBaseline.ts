@@ -8,7 +8,7 @@ import type {
 } from './types';
 
 /** 每次核验数据升级时递增版本号，确保浏览器本地缓存自动切换到最新核实版 */
-const LOCAL_SUPPLY_KEY = 'captcha-hub:local-supply:v2-verified-20261216';
+const LOCAL_SUPPLY_KEY = 'captcha-hub:local-supply:v3-verified-20261216';
 
 export const VERIFIED_AUDIT_DATE = '2026-12-16';
 
@@ -357,14 +357,14 @@ const VERIFIED_VENDORS: VerifiedVendorSpec[] = [
         success_rate: 95,
         avg_latency_sec: 15,
         metric_source: 'official',
-        pricing_note: 'Yidun $1.00/1k',
+        pricing_note: 'Yidun $1.00/1k（仅网易易盾拼图滑动轨迹，非通用轨迹绘制）',
         task_type: 'YidunTask(jigsaw-slide_trajectory)',
-        target_vendors: '网易易盾',
+        target_vendors: '网易易盾（仅拼图滑动轨迹，非通用轨迹）',
         return_format: 'token',
         proxy_requirement: '内置代理已含在价格',
-        perf_note: '官网宣称 Yidun 95%/15s；仅限易盾体系',
-        evidence_source: 'GitHub yidun-task.mdx',
-        note: '部分：仅覆盖网易易盾滑块轨迹',
+        perf_note: '官网宣称 Yidun 95%/15s；仅限易盾拼图滑动轨迹',
+        evidence_source: 'GitHub docs/captchas/yidun-task.mdx',
+        note: '部分：仅网易易盾 jigsaw-slide_trajectory（拼图滑动轨迹），不是通用轨迹绘制',
       },
     ],
   },
@@ -402,14 +402,14 @@ const VERIFIED_VENDORS: VerifiedVendorSpec[] = [
         success_rate: null,
         avg_latency_sec: null,
         metric_source: 'undisclosed',
-        pricing_note: 'Slider $1.20/1k；DataDome $1.45/1k；GeeTest/Yidun/Tencent $2.99/1k',
-        task_type: 'GeeTestTask* / DataDomeSlider / CoordinatesTask / SliderCaptcha',
-        target_vendors: 'GeeTest v3/v4、DataDome、通用滑块',
-        return_format: 'GeeTest token；DataDome cookie/token；坐标/距离',
-        proxy_requirement: 'Proxyless 与自带代理两套；http/socks4/socks5；建议同出口 IP',
+        pricing_note: 'Coordinates $1.20/1k（pricing API 另列 sliderCaptcha $1.20 但无独立文档）；DataDome $1.45/1k；GeeTest/Yidun/Tencent $2.99/1k',
+        task_type: 'GeeTestTask* / DataDomeSliderTask / CoordinatesTask',
+        target_vendors: 'GeeTest v3/v4、DataDome、通用滑块（用 CoordinatesTask）',
+        return_format: 'GeeTest token；DataDome cookie/token；Coordinates 坐标',
+        proxy_requirement: 'DataDomeSliderTask 必须自带代理；其余提供 Proxyless 与自带代理两套（建议同出口 IP）',
         perf_note: '成功率/耗时/P95 官网未公开',
-        evidence_source: '2captcha.com/api-docs/geetest；/datadome-slider-captcha；USD 实时接口',
-        note: '主力：覆盖通用滑块与主流风控 token',
+        evidence_source: '2captcha.com/api-docs/geetest；/datadome-slider-captcha；/coordinates；USD 实时接口',
+        note: '主力：官方文档无 SliderCaptcha TaskType，通用滑块走 CoordinatesTask；DataDome 必须自带代理',
       },
       {
         keywords: ['图标'],
@@ -505,13 +505,13 @@ const VERIFIED_VENDORS: VerifiedVendorSpec[] = [
         avg_latency_sec: null,
         metric_source: 'undisclosed',
         pricing_note: 'Drag $1.20/1k；Capy/GeeTest $2.99/1k；Rotate $0.50/1k',
-        task_type: 'CapyPuzzleTask / GeeTestTask* / DragAndDropTask',
+        task_type: 'CapyTaskProxyless / CapyTask / GeeTestTask* / DragAndDropTask',
         target_vendors: 'Capy Puzzle、GeeTest、通用拖拽拼图',
         return_format: 'token / 坐标',
         proxy_requirement: 'Proxyless 与自带代理两套',
         perf_note: '成功率/耗时/P95 官网未公开',
         evidence_source: '2captcha.com/api-docs/capy-puzzle-captcha；/geetest；/drag-and-drop',
-        note: '主力：支持 Capy、极验及通用拖拽拼图',
+        note: '主力：Capy 官方任务名为 CapyTaskProxyless / CapyTask',
       },
       {
         keywords: ['拖拽'],
@@ -782,7 +782,7 @@ const VERIFIED_VENDORS: VerifiedVendorSpec[] = [
         avg_latency_sec: 6.5,
         metric_source: 'official',
         pricing_note: 'GeeTest $1.20/1k；VisionEngine $1.50/1k；DataDome $2.50/1k',
-        task_type: 'GeeTestTaskProxyLess / VisionEngine / DatadomeSlider',
+        task_type: 'GeeTestTaskProxyLess / VisionEngine / DatadomeSliderTask',
         target_vendors: 'GeeTest v3/v4、DataDome、通用滑块',
         return_format: 'GeeTest token 五元组；VisionEngine distance/points；DataDome token',
         proxy_requirement: 'GeeTest 为 Proxyless；VisionEngine 传图；DataDome 需代理',
@@ -956,20 +956,20 @@ const VERIFIED_VENDORS: VerifiedVendorSpec[] = [
       },
       {
         keywords: ['拼图'],
-        support_level: 'beta',
-        price_per_1k: 0.45,
+        support_level: 'unsupported',
+        price_per_1k: null,
         currency: 'USD',
         success_rate: null,
         avg_latency_sec: null,
         metric_source: 'undisclosed',
-        pricing_note: 'FunCaptcha 图像识别 $0.45/1k；token $4.50–$16.49/1k（2026-09-10 起不稳定）',
-        task_type: 'FunCaptchaClassification / FunCaptchaTask*',
-        target_vendors: 'Arkose FunCaptcha',
-        return_format: 'objects / token',
-        proxy_requirement: '图像无需代理；token 需同出口 IP',
-        perf_note: '成功率未公开；官网警示 FunCaptcha token 自 2026-09-10 起不稳定',
+        pricing_note: '仅 FunCaptcha 图像识别（$0.45/1k），不是拼图类；FunCaptcha token 2026-09-10 起不稳定',
+        task_type: '无拼图类 TaskType（仅 FunCaptchaClassification）',
+        target_vendors: '非拼图类（Arkose FunCaptcha）',
+        return_format: '—',
+        proxy_requirement: '—',
+        perf_note: '官网明确 FunCaptcha token 路线自 2026-09-10 起不稳定',
         evidence_source: 'docs.yescaptcha.com/en/tasks/funcaptcha/',
-        note: '部分/不推荐：FunCaptcha token 路线不稳定，仅可考虑图像识别',
+        note: '不支持拼图类：仅 FunCaptcha 图像识别，不是拼图类',
       },
     ],
   },
@@ -1949,7 +1949,7 @@ export function buildMarketBaseline(categories: Category[]): LocalSupplyData {
   }
 
   return {
-    version: 2,
+    version: 3,
     vendors,
     capabilities,
     tests: [], // 严格不造假：内部压测日志留空，待团队跑完实测后录入
@@ -1961,7 +1961,7 @@ export function loadLocalSupply(categories: Category[]): LocalSupplyData {
     const raw = localStorage.getItem(LOCAL_SUPPLY_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as LocalSupplyData;
-      if (parsed && parsed.version === 2 && Array.isArray(parsed.vendors) && parsed.vendors.length > 0) {
+      if (parsed && parsed.version === 3 && Array.isArray(parsed.vendors) && parsed.vendors.length > 0) {
         if (parsed.capabilities.length === 0 && categories.length > 0) {
           const fresh = buildMarketBaseline(categories);
           saveLocalSupply(fresh);

@@ -200,7 +200,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setCapabilities(nextCaps);
       setTests(nextTests);
       saveLocalSupply({
-        version: 2,
+        version: 3,
         vendors: nextVendors,
         capabilities: nextCaps,
         tests: nextTests,
