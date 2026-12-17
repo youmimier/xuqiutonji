@@ -35,12 +35,16 @@ export default function RecordForm({
   record: RecordRow | null;
   onClose: () => void;
 }) {
-  const { categories, pushNotice } = useData();
+  const { categories, pushNotice, refresh } = useData();
   const [form, setForm] = useState<RecordInput>(() => emptyForm());
   const [initFor, setInitFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [addingCat, setAddingCat] = useState(false);
+  const [newCatName, setNewCatName] = useState('');
+  const [creatingCat, setCreatingCat] = useState(false);
+  const [catNotice, setCatNotice] = useState<string | null>(null);
 
   // 打开弹窗时同步一次表单初始值
   const key = record?.id ?? 'new';
@@ -53,6 +57,9 @@ export default function RecordForm({
       setForm(emptyForm(categories.find((c) => !c.is_deleted)?.id ?? ''));
     }
     setError(null);
+    setAddingCat(false);
+    setNewCatName('');
+    setCatNotice(null);
   }
   if (!open && initFor !== null) setInitFor(null);
 
@@ -60,6 +67,68 @@ export default function RecordForm({
 
   function set<K extends keyof RecordInput>(field: K, value: RecordInput[K]) {
     setForm((prev) => ({ ...prev, [field]: value }));
+  }
+
+  async function createCategoryInline(): Promise<string | null> {
+    const trimmed = newCatName.trim();
+    if (!trimmed) {
+      setError('请填写新建的需求类型名称');
+      return null;
+    }
+
+    const lower = trimmed.toLowerCase();
+    const existingActive = categories.find(
+      (c) => !c.is_deleted && c.name.trim().toLowerCase() === lower,
+    );
+    if (existingActive) {
+      set('category_id', existingActive.id);
+      setAddingCat(false);
+      setNewCatName('');
+      setError(null);
+      setCatNotice(`已存在同名类型，已自动选中「${existingActive.name}」`);
+      return existingActive.id;
+    }
+
+    setCreatingCat(true);
+    setError(null);
+    const existingDeleted = categories.find(
+      (c) => c.is_deleted && c.name.trim().toLowerCase() === lower,
+    );
+    let createdId: string | null = null;
+    let errMsg: string | null = null;
+
+    if (existingDeleted) {
+      const res = await supabase
+        .from('categories')
+        .update({ is_deleted: false })
+        .eq('id', existingDeleted.id)
+        .select('id')
+        .single();
+      if (res.error) errMsg = res.error.message;
+      else createdId = res.data.id as string;
+    } else {
+      const maxOrder = categories.reduce((m, c) => Math.max(m, c.sort_order), 0);
+      const res = await supabase
+        .from('categories')
+        .insert({ name: trimmed, sort_order: maxOrder + 1 })
+        .select('id')
+        .single();
+      if (res.error) errMsg = res.error.message;
+      else createdId = res.data.id as string;
+    }
+    setCreatingCat(false);
+
+    if (errMsg || !createdId) {
+      setError(`新建需求类型失败：${errMsg ?? '未知错误'}`);
+      return null;
+    }
+
+    await refresh();
+    set('category_id', createdId);
+    setAddingCat(false);
+    setNewCatName('');
+    setCatNotice(`已新建并选中「${trimmed}」`);
+    return createdId;
   }
 
   async function onPickFile(file: File | undefined) {
@@ -82,12 +151,25 @@ export default function RecordForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!form.category_id) return setError('请选择需求类型');
+    let finalCategoryId = form.category_id;
+    let finalCategoryName =
+      categories.find((c) => c.id === form.category_id)?.name ?? '未知分类';
+
+    if (addingCat && newCatName.trim()) {
+      const createdName = newCatName.trim();
+      const createdId = await createCategoryInline();
+      if (!createdId) return;
+      finalCategoryId = createdId;
+      finalCategoryName = createdName;
+    }
+
+    if (!finalCategoryId) return setError('请选择或新建需求类型');
 
     setSaving(true);
     setError(null);
     const payload = {
       ...form,
+      category_id: finalCategoryId,
       customer_account: form.customer_account.trim(),
       description: form.description.trim(),
       remark: form.remark.trim(),
@@ -116,7 +198,7 @@ export default function RecordForm({
     pushNotice({
       title: record ? '已更新需求' : '已新增需求',
       account: payload.customer_account || '无账号客户',
-      categoryName: categories.find((c) => c.id === form.category_id)?.name ?? '未知分类',
+      categoryName: finalCategoryName,
       description: payload.description,
       recordId: savedId,
     });
@@ -168,23 +250,96 @@ export default function RecordForm({
             />
           </div>
           <div>
-            <label className="label" htmlFor="category_id">
-              需求类型 <span className="text-rose-500">*</span>
-            </label>
-            <select
-              id="category_id"
-              className="input"
-              value={form.category_id}
-              onChange={(e) => set('category_id', e.target.value)}
-            >
-              <option value="">请选择</option>
-              {options.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                  {c.is_deleted ? '（已停用）' : ''}
-                </option>
-              ))}
-            </select>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label className="text-sm font-medium text-slate-700" htmlFor="category_id">
+                需求类型 <span className="text-rose-500">*</span>
+              </label>
+              {!addingCat ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingCat(true);
+                    setCatNotice(null);
+                    setError(null);
+                  }}
+                  className="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline"
+                >
+                  + 新建类型
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingCat(false);
+                    setNewCatName('');
+                  }}
+                  className="text-xs text-slate-400 hover:text-slate-600"
+                >
+                  返回选择
+                </button>
+              )}
+            </div>
+
+            {addingCat ? (
+              <div className="flex gap-1.5">
+                <input
+                  id="new_category_name"
+                  className="input"
+                  maxLength={30}
+                  autoFocus
+                  placeholder="输入新类型名称，如：反爬/WAF令牌"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void createCategoryInline();
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setAddingCat(false);
+                      setNewCatName('');
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn-primary shrink-0 px-3 text-xs"
+                  disabled={creatingCat || !newCatName.trim()}
+                  onClick={() => void createCategoryInline()}
+                >
+                  {creatingCat ? '创建中…' : '创建'}
+                </button>
+              </div>
+            ) : (
+              <select
+                id="category_id"
+                className="input"
+                value={form.category_id}
+                onChange={(e) => {
+                  if (e.target.value === '__new__') {
+                    setAddingCat(true);
+                    setCatNotice(null);
+                    setError(null);
+                    return;
+                  }
+                  setCatNotice(null);
+                  set('category_id', e.target.value);
+                }}
+              >
+                <option value="">请选择</option>
+                {options.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.is_deleted ? '（已停用）' : ''}
+                  </option>
+                ))}
+                <option value="__new__">＋ 新建需求类型…</option>
+              </select>
+            )}
+
+            {catNotice && (
+              <p className="mt-1 text-xs text-emerald-600">{catNotice}</p>
+            )}
           </div>
           <div>
             <label className="label" htmlFor="result">
