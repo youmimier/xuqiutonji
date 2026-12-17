@@ -31,8 +31,9 @@ function StatCard({ label, value, hint }: { label: string; value: string | numbe
 }
 
 export default function Radar() {
-  const { categories, records, votes, updateCategoryMeta } = useData();
+  const { categories, records, votes, updateCategoryMeta, importCommonTypes } = useData();
   const [message, setMessage] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const active = useMemo(() => categories.filter((c) => !c.is_deleted), [categories]);
   const stats = useMemo(() => buildTypeStats(records, votes), [records, votes]);
@@ -219,6 +220,22 @@ export default function Radar() {
     window.setTimeout(() => setMessage(null), 3000);
   }
 
+  async function onImportCommon() {
+    setImporting(true);
+    const res = await importCommonTypes();
+    setImporting(false);
+    if (res.error) {
+      setMessage(`导入失败：${res.error}`);
+    } else if (res.imported === 0) {
+      setMessage(`常见类型已全部存在（跳过 ${res.skipped} 个）`);
+    } else {
+      setMessage(
+        `已导入 ${res.imported} 个常见类型${res.skipped ? `，跳过 ${res.skipped} 个已存在` : ''}`,
+      );
+    }
+    window.setTimeout(() => setMessage(null), 4000);
+  }
+
   async function patch(id: string, patchObj: Parameters<typeof updateCategoryMeta>[1]) {
     const res = await updateCategoryMeta(id, patchObj);
     if (res.error) {
@@ -234,9 +251,19 @@ export default function Radar() {
           <h1 className="text-xl font-semibold text-slate-900">需求分析</h1>
           <p className="mt-1 text-sm text-slate-500">验证类型数据库 · 需求热度 · 增长趋势</p>
         </div>
-        <button type="button" className="btn-ghost" onClick={exportCsv}>
-          导出 CSV
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onImportCommon()}
+            disabled={importing}
+          >
+            {importing ? '导入中…' : '一键导入常见类型'}
+          </button>
+          <button type="button" className="btn-ghost" onClick={exportCsv}>
+            导出 CSV
+          </button>
+        </div>
       </div>
 
       {message && (

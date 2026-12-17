@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { supabase, isSupabaseConfigured, todayISO } from './supabase';
 import { consumeLocalWrite } from './localWrites';
+import { COMMON_TYPES } from './commonTypes';
 import {
   loadDisplayCurrency,
   loadExchangeRate,
@@ -177,6 +178,7 @@ interface DataState {
   submitDemand: (
     input: DemandInput,
   ) => Promise<{ data?: { category: Category; isNew: boolean }; error?: string }>;
+  importCommonTypes: () => Promise<{ imported: number; skipped: number; error?: string }>;
 }
 
 const DataContext = createContext<DataState | null>(null);
@@ -787,6 +789,27 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [load, voterId],
   );
 
+  const importCommonTypes = useCallback(async (): Promise<{
+    imported: number;
+    skipped: number;
+    error?: string;
+  }> => {
+    const existing = new Set(
+      categoriesRef.current.filter((c) => !c.is_deleted).map((c) => c.name.trim().toLowerCase()),
+    );
+    const toInsert = COMMON_TYPES.filter((t) => !existing.has(t.name.trim().toLowerCase()));
+    const skipped = COMMON_TYPES.length - toInsert.length;
+    if (toInsert.length === 0) return { imported: 0, skipped };
+
+    const maxOrder = categoriesRef.current.reduce((m, c) => Math.max(m, c.sort_order), 0);
+    const rows = toInsert.map((t, i) => ({ ...t, sort_order: maxOrder + 1 + i }));
+    const res = await supabase.from('categories').insert(rows);
+    if (res.error) return { imported: 0, skipped, error: res.error.message };
+
+    void load();
+    return { imported: toInsert.length, skipped };
+  }, [load]);
+
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setLoading(false);
@@ -853,6 +876,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       toggleVote,
       updateCategoryMeta,
       submitDemand,
+      importCommonTypes,
     }),
     [
       categories,
@@ -887,6 +911,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       toggleVote,
       updateCategoryMeta,
       submitDemand,
+      importCommonTypes,
     ],
   );
 
