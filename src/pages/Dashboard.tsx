@@ -17,6 +17,8 @@ import {
   PRESS_AND_HOLD_EXCLUDED,
   VERIFIED_AUDIT_DATE,
   VERIFIED_RISK_ALERTS,
+  loadManualVerifiedSet,
+  saveManualVerifiedSet,
 } from '../lib/marketBaseline';
 import {
   CURRENCY_SYMBOL,
@@ -90,6 +92,28 @@ export default function Dashboard() {
   const [range, setRange] = useState<TimeRange>('all');
   const [monthlyK, setMonthlyK] = useState<number>(500);
   const [showExcluded, setShowExcluded] = useState(false);
+  const [onlyWithDemand, setOnlyWithDemand] = useState(true);
+  const [manualVerified, setManualVerified] = useState<Set<string>>(() => loadManualVerifiedSet());
+
+  function toggleManualVerify(vendorId: string) {
+    setManualVerified((prev) => {
+      const next = new Set(prev);
+      if (next.has(vendorId)) next.delete(vendorId);
+      else next.add(vendorId);
+      saveManualVerifiedSet(next);
+      return next;
+    });
+  }
+
+  function safeUrl(raw?: string): string | null {
+    if (!raw) return null;
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const match = trimmed.match(/https?:\/\/[^\s（()）;；]+/);
+    if (match) return match[0];
+    if (trimmed.includes('.')) return `https://${trimmed}`;
+    return null;
+  }
 
   const activeVendors = useMemo(
     () => vendors.filter((v) => !v.is_archived && v.status !== 'rejected'),
@@ -188,6 +212,60 @@ export default function Dashboard() {
         .sort((a, b) => b.totalDemands - a.totalDemands || b.urgencyScore - a.urgencyScore),
     [categoryInsights],
   );
+
+  const demandedCategoryCount = useMemo(
+    () => categoriesByDemand.filter((c) => c.totalDemands > 0).length,
+    [categoriesByDemand],
+  );
+
+  const displayedCategories = useMemo(() => {
+    if (onlyWithDemand && demandedCategoryCount > 0) {
+      return categoriesByDemand.filter((c) => c.totalDemands > 0);
+    }
+    return categoriesByDemand;
+  }, [categoriesByDemand, onlyWithDemand, demandedCategoryCount]);
+
+  function exportReportCsv() {
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const headers = [
+      '验证码类型',
+      '需求数量',
+      '需求占比',
+      '明确支持平台数',
+      '推荐首选平台',
+      '备选/降本平台',
+      `最低官方千次价(${displayCurrency})`,
+      '官网成功率口径',
+      '官网耗时口径',
+    ];
+    const rows = displayedCategories.map((item) => {
+      const share = scoped.length ? `${((item.totalDemands / scoped.length) * 100).toFixed(1)}%` : '0.0%';
+      const confirmed = item.usableCapabilities.filter(
+        (u) => u.capability.support_level === 'strong' || u.capability.support_level === 'supported',
+      );
+      const top1 = confirmed[0] ?? item.usableCapabilities[0];
+      const top2 = confirmed[1] ?? item.usableCapabilities[1];
+      return [
+        item.category.name,
+        item.totalDemands,
+        share,
+        confirmed.length,
+        top1 ? `${top1.vendor.name} (${formatPrice(top1.convertedPrice, displayCurrency)})` : '暂无上游',
+        top2 ? `${top2.vendor.name} (${formatPrice(top2.convertedPrice, displayCurrency)})` : '—',
+        formatPrice(item.lowestPrice, displayCurrency),
+        item.bestSuccessRate !== null ? `官网宣称 ${item.bestSuccessRate}%` : '未公开',
+        item.fastestLatency !== null ? `${item.fastestLatency}s` : '未公开',
+      ];
+    });
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `验证码供应链选型汇报_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 
   const capLookup = useMemo(() => {
     const map = new Map<string, VendorCapability>();
@@ -504,12 +582,15 @@ export default function Dashboard() {
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-xl font-semibold text-slate-900">验证码供应链决策分析</h1>
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-600/20">
-              已核验 · {VERIFIED_AUDIT_DATE}
+              文档核查 · {VERIFIED_AUDIT_DATE}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-300/60">
+              人工已复核 {activeVendors.filter((v) => manualVerified.has(v.id)).length}/{activeVendors.length} 家
             </span>
           </div>
           <p className="mt-1 text-xs text-slate-500 sm:text-sm">
             基于公司实时需求与 {activeVendors.length} 家平台官方文档逐家核验（{generalVendors.length} 家通用 +{' '}
-            {pxSpecialVendors.length} 家专门长按）；所有“未公开”项均未估算，绝无模拟数据
+            {pxSpecialVendors.length} 家专门长按）；每家均附官网原链，点击即可逐条复核真伪
           </p>
         </div>
 
@@ -531,6 +612,14 @@ export default function Dashboard() {
             ))}
           </div>
           <CurrencyBar />
+          <button
+            type="button"
+            onClick={exportReportCsv}
+            className="btn-ghost px-2.5 py-1.5 text-xs"
+            title="导出当前分品类需求与上游选型汇报 CSV（可直接用 Excel 打开）"
+          >
+            导出汇报 CSV
+          </button>
         </div>
       </div>
 
@@ -768,24 +857,52 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* 板块三：10 家通用平台 × 10 类验证码真实能力核验矩阵 */}
+      {/* 板块三：10 家通用平台 × 验证码真实能力核验矩阵 */}
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              10 家主流平台 × 10 类验证码核验能力矩阵
+              10 家主流平台 × {displayedCategories.length} 类验证码核验能力矩阵
             </h2>
             <p className="mt-0.5 text-xs text-slate-500">
-              严格依据 2026-12-16 官方开发文档核对：
+              严格依据 {VERIFIED_AUDIT_DATE} 官方开发文档核对：
               <span className="ml-1.5 font-medium text-emerald-700">✅ 明确支持</span> ·
               <span className="ml-1.5 font-medium text-amber-700">◐ 部分/需实测/需定制</span> ·
               <span className="ml-1.5 text-slate-400">❌ 无对应能力</span>（另有 {pxSpecialVendors.length}{' '}
-              家专门长按候选见下方分品类表）
+              家专门长按候选见下方清单）
             </p>
           </div>
-          <Link to="/sourcing" className="text-xs font-medium text-brand-600 hover:underline">
-            进入细分比价工作台 →
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {categoriesByDemand.length > demandedCategoryCount && demandedCategoryCount > 0 && (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setOnlyWithDemand(true)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    onlyWithDemand
+                      ? 'bg-white text-brand-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  仅看有需求 ({demandedCategoryCount})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnlyWithDemand(false)}
+                  className={`rounded-md px-2.5 py-1 font-medium transition ${
+                    !onlyWithDemand
+                      ? 'bg-white text-brand-700 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  全部类型 ({categoriesByDemand.length})
+                </button>
+              </div>
+            )}
+            <Link to="/sourcing" className="text-xs font-medium text-brand-600 hover:underline">
+              细分比价 →
+            </Link>
+          </div>
         </div>
 
         <div className="overflow-x-auto">
@@ -795,7 +912,7 @@ export default function Dashboard() {
                 <th className="sticky left-0 z-10 bg-slate-50 px-4 py-3 font-medium">
                   平台（批次）
                 </th>
-                {categoriesByDemand.map((c) => (
+                {displayedCategories.map((c) => (
                   <th key={c.category.id} className="px-2 py-3 text-center font-medium">
                     <Link
                       to={`/sourcing?category=${c.category.id}`}
@@ -824,7 +941,7 @@ export default function Dashboard() {
                       )}
                     </div>
                   </td>
-                  {categoriesByDemand.map((c) => {
+                  {displayedCategories.map((c) => {
                     const cap = capLookup.get(`${v.id}:${c.category.id}`);
                     if (!cap || cap.support_level === 'unsupported') {
                       return (
@@ -1002,10 +1119,11 @@ export default function Dashboard() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-xs">
+          <table className="w-full min-w-[960px] text-left text-xs">
             <thead className="bg-slate-50 text-slate-500">
               <tr>
-                <th className="px-4 py-3 font-medium">平台 / 批次</th>
+                <th className="px-4 py-3 font-medium">平台 / 批次 / 官网溯源</th>
+                <th className="px-3 py-3 font-medium">人工复核</th>
                 <th className="px-3 py-3 font-medium">选型定位</th>
                 <th className="px-3 py-3 font-medium">综合分</th>
                 <th className="px-3 py-3 font-medium">命中需求</th>
@@ -1015,60 +1133,110 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {vendorInsights.map((vi) => (
-                <tr key={vi.vendor.id} className="align-top hover:bg-slate-50/70">
-                  <td className="whitespace-nowrap px-4 py-3">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-sm font-semibold text-slate-900">{vi.vendor.name}</span>
-                      {vi.vendor.batch && (
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
-                          {vi.vendor.batch}
-                        </span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-[11px] text-slate-400">
-                      {REGION_LABEL[vi.vendor.region]} · 覆盖 {vi.usableCapabilities.length} 类
-                    </div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <span
-                      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${VENDOR_STATUS_STYLE[vi.vendor.status]}`}
-                    >
-                      {VENDOR_STATUS_LABEL[vi.vendor.status]}
-                    </span>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <span className="text-base font-bold tabular-nums text-brand-600">
-                      {vi.score.total}
-                    </span>
-                    <span className="text-[10px] text-slate-400">/100</span>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 tabular-nums">
-                    <div className="font-semibold text-slate-900">{vi.totalDemandCoveragePct}%</div>
-                    <div className="text-[11px] text-slate-400">{vi.coveredTotalDemands} 条需求</div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 font-medium tabular-nums text-slate-900">
-                    {formatPrice(vi.avgConvertedPrice, displayCurrency)}
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3 tabular-nums">
-                    <div>
-                      {vi.avgSuccessRate !== null ? (
-                        <span className="text-slate-800">
-                          官网宣称 {vi.avgSuccessRate}%
-                        </span>
-                      ) : (
-                        <span className="text-slate-400">成功率未公开</span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-slate-400">
-                      {vi.avgLatencySec !== null ? `官网约 ${vi.avgLatencySec}s` : '耗时未公开'}
-                    </div>
-                  </td>
-                  <td className="max-w-[300px] px-4 py-3 leading-relaxed text-slate-600">
-                    {vi.vendor.summary}
-                  </td>
-                </tr>
-              ))}
+              {vendorInsights.map((vi) => {
+                const isVerifiedByHuman = manualVerified.has(vi.vendor.id);
+                const webUrl = safeUrl(vi.vendor.website);
+                const priceUrl = safeUrl(vi.vendor.price_url);
+                const docsUrl = safeUrl(vi.vendor.docs_url);
+                return (
+                  <tr key={vi.vendor.id} className="align-top hover:bg-slate-50/70">
+                    <td className="whitespace-nowrap px-4 py-3">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-sm font-semibold text-slate-900">{vi.vendor.name}</span>
+                        {vi.vendor.batch && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                            {vi.vendor.batch}
+                          </span>
+                        )}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="text-slate-400">{REGION_LABEL[vi.vendor.region]}</span>
+                        {webUrl && (
+                          <a
+                            href={webUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-brand-600 hover:underline"
+                          >
+                            官网↗
+                          </a>
+                        )}
+                        {priceUrl && (
+                          <a
+                            href={priceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-medium text-emerald-700 hover:underline"
+                          >
+                            价格页↗
+                          </a>
+                        )}
+                        {docsUrl && (
+                          <a
+                            href={docsUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-slate-500 hover:text-brand-600 hover:underline"
+                          >
+                            文档↗
+                          </a>
+                        )}
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() => toggleManualVerify(vi.vendor.id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset transition ${
+                          isVerifiedByHuman
+                            ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/25 hover:bg-emerald-100'
+                            : 'bg-slate-50 text-slate-500 ring-slate-300/80 hover:bg-slate-100 hover:text-slate-700'
+                        }`}
+                        title="点开左侧官网/价格页确认属实后，点击此处打勾记录"
+                      >
+                        {isVerifiedByHuman ? '✓ 已人工核实' : '待人工复核'}
+                      </button>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <span
+                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${VENDOR_STATUS_STYLE[vi.vendor.status]}`}
+                      >
+                        {VENDOR_STATUS_LABEL[vi.vendor.status]}
+                      </span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <span className="text-base font-bold tabular-nums text-brand-600">
+                        {vi.score.total}
+                      </span>
+                      <span className="text-[10px] text-slate-400">/100</span>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 tabular-nums">
+                      <div className="font-semibold text-slate-900">{vi.totalDemandCoveragePct}%</div>
+                      <div className="text-[11px] text-slate-400">{vi.coveredTotalDemands} 条需求</div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 font-medium tabular-nums text-slate-900">
+                      {formatPrice(vi.avgConvertedPrice, displayCurrency)}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3 tabular-nums">
+                      <div>
+                        {vi.avgSuccessRate !== null ? (
+                          <span className="text-slate-800">
+                            官网宣称 {vi.avgSuccessRate}%
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">成功率未公开</span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {vi.avgLatencySec !== null ? `官网约 ${vi.avgLatencySec}s` : '耗时未公开'}
+                      </div>
+                    </td>
+                    <td className="max-w-[280px] px-4 py-3 leading-relaxed text-slate-600">
+                      {vi.vendor.summary}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1105,7 +1273,7 @@ export default function Dashboard() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {categoriesByDemand.map((item) => {
+              {displayedCategories.map((item) => {
                 const share = scoped.length
                   ? ((item.totalDemands / scoped.length) * 100).toFixed(1)
                   : '0.0';

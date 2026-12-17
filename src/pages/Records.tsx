@@ -338,7 +338,21 @@ export default function Records() {
                       })()}
                     </div>
                   </td>
-                  <td className="max-w-[260px] px-4 py-3 text-slate-600">
+                  <td className="max-w-[280px] px-4 py-3 text-slate-600">
+                    {(r.website || r.scenario) && (
+                      <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                        {r.website && (
+                          <span className="rounded bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-700">
+                            {r.website}
+                          </span>
+                        )}
+                        {r.scenario && (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600">
+                            {r.scenario}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     <div className="line-clamp-2" title={r.description}>
                       {r.description || '—'}
                     </div>

@@ -619,8 +619,10 @@ export function buildExecutiveSummary(
   const totalDemands = records.length;
   const unmetDemands = records.filter((r) => r.result !== 'supported').length;
   const activeCats = categoryInsights.filter((c) => !c.category.is_deleted);
-  const coveredCategoryCount = activeCats.filter((c) => c.usableCapabilities.length > 0).length;
-  const confirmedCategoryCount = activeCats.filter((c) =>
+  const demandedCats = activeCats.filter((c) => c.totalDemands > 0);
+  const scopeCats = demandedCats.length > 0 ? demandedCats : activeCats;
+  const coveredCategoryCount = scopeCats.filter((c) => c.usableCapabilities.length > 0).length;
+  const confirmedCategoryCount = scopeCats.filter((c) =>
     c.usableCapabilities.some(
       (u) => u.capability.support_level === 'strong' || u.capability.support_level === 'supported',
     ),
@@ -769,7 +771,7 @@ export function buildExecutiveSummary(
     solvablePct,
     coveredCategoryCount,
     confirmedCategoryCount,
-    activeCategoryCount: activeCats.length,
+    activeCategoryCount: scopeCats.length,
     gapCategories,
     betaOnlyCategories,
     top3Categories,
