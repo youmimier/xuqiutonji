@@ -1,0 +1,12 @@
+﻿平台名称,官网,排除原因,证据
+2Captcha,https://2captcha.com/,无 HUMAN/PerimeterX 独立任务；PerimeterX 页面标注暂不可用/开发中,https://2captcha.com/p/perimeterx-solver；API 文档 54 个方法无对应 method
+CapSolver,https://www.capsolver.com/,无 HUMAN/PerimeterX 任务类型,https://docs.capsolver.com/en/guide/api-tasktype/；docs sitemap 无相关页面
+Anti-Captcha,https://anti-captcha.com/,无 HUMAN/PerimeterX 任务类型,https://anti-captcha.com/apidoc
+CapMonster Cloud,https://capmonster.cloud/en/,无 HUMAN/PerimeterX 任务类型,https://capmonster.cloud/en/prices/；sitemap-en 无相关页面
+YesCaptcha,https://yescaptcha.com/,无 HUMAN/PerimeterX 任务类型,https://docs.yescaptcha.com/en/ 任务类型列表
+CaptchaAI,https://captchaai.com/,无 HUMAN/PerimeterX 任务类型,https://captchaai.com/api-docs
+DeathByCaptcha,https://deathbycaptcha.com/,无 HUMAN/PerimeterX 任务类型,https://deathbycaptcha.com/api 支持类型列表
+EndCaptcha,https://endcaptcha.com/,仅 image + reCAPTCHA 系列,https://endcaptcha.com/api
+SolveCaptcha,https://solvecaptcha.com/,无 HUMAN/PerimeterX 任务类型,https://solvecaptcha.com/ 价格表
+CaptchaSonic,https://captchasonic.com/en,无 HUMAN/PerimeterX 任务类型,https://captchasonic.com/en/docs/api
+NopeCHA,https://nopecha.com/,仅 PerimeterX 演示页，API Reference 无对应端点,https://nopecha.com/api-reference；https://nopecha.com/captcha/perimeterx

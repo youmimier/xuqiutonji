@@ -1,0 +1,868 @@
+<title>按压验证码平台对标分析</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="全球按压验证码（HUMAN / PerimeterX Press-and-Hold）识别平台对标分析表。对 6 家候选平台按任务类型、Roblox 适配、返回凭证、代理要求、单价、成功率与耗时、免费测试、综合评分逐项对比，并给出成本测算、场景选型建议、11 家排除清单与证据等级说明。适合采购与选型评审直接查看。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: single-column procurement dossier; wide tables scroll inside their own frame */
+:root {
+  --bg: #f2f5f9;
+  --surface: #ffffff;
+  --surface-2: #e9eef5;
+  --surface-3: #f7f9fc;
+  --ink: #111a26;
+  --muted: #5a6778;
+  --line: #d6dee8;
+  --line-strong: #b4c1d0;
+  --accent: #1b5fbf;
+  --accent-soft: #e3eefb;
+  --good: #177245;
+  --good-soft: #e0f3e8;
+  --warn: #8a5a00;
+  --warn-soft: #fdf0d8;
+  --bad: #b23a3a;
+  --bad-soft: #fbe6e6;
+  --shadow: 0 1px 2px rgba(17, 26, 38, .06), 0 8px 24px rgba(17, 26, 38, .05);
+  --sans: "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1118;
+    --surface: #131b25;
+    --surface-2: #1a2431;
+    --surface-3: #101821;
+    --ink: #e6edf5;
+    --muted: #8d9aab;
+    --line: #263342;
+    --line-strong: #3a4b60;
+    --accent: #6aa9ff;
+    --accent-soft: #16273e;
+    --good: #4cc38a;
+    --good-soft: #12291f;
+    --warn: #e0a84a;
+    --warn-soft: #2c2110;
+    --bad: #e06c6c;
+    --bad-soft: #2d1616;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .25);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1118;
+  --surface: #131b25;
+  --surface-2: #1a2431;
+  --surface-3: #101821;
+  --ink: #e6edf5;
+  --muted: #8d9aab;
+  --line: #263342;
+  --line-strong: #3a4b60;
+  --accent: #6aa9ff;
+  --accent-soft: #16273e;
+  --good: #4cc38a;
+  --good-soft: #12291f;
+  --warn: #e0a84a;
+  --warn-soft: #2c2110;
+  --bad: #e06c6c;
+  --bad-soft: #2d1616;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 24px rgba(0, 0, 0, .25);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+  -webkit-font-smoothing: antialiased;
+}
+.page { max-width: 1560px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+
+/* Masthead */
+.masthead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--accent); font-weight: 600; margin: 0 0 6px;
+}
+h1 { font-size: clamp(26px, 3.4vw, 40px); line-height: 1.12; letter-spacing: -.02em; margin: 0; text-wrap: balance; font-weight: 700; }
+.dek { margin: 8px 0 0; color: var(--muted); max-width: 84ch; font-size: 14px; }
+.stamp {
+  font-family: var(--mono); font-size: 12px; color: var(--muted); text-align: right;
+  border-left: 2px solid var(--line-strong); padding-left: 12px; line-height: 1.7;
+}
+.stamp strong { color: var(--ink); font-weight: 600; }
+
+/* Summary tiles */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.tile {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; box-shadow: var(--shadow); min-width: 0;
+}
+.tile .k { font-family: var(--mono); font-size: 11px; letter-spacing: .06em; color: var(--muted); text-transform: uppercase; }
+.tile .v { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.tile .v small { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.tile .n { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.tile.good .v { color: var(--good); }
+.tile.accent .v { color: var(--accent); }
+.tile.warn .v { color: var(--warn); }
+
+/* Section headings */
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; margin: 4px 0 0; }
+.section-head h2 { font-size: 18px; font-weight: 700; letter-spacing: -.01em; margin: 0; }
+.section-head .hint { font-size: 12px; color: var(--muted); }
+.section-head .num {
+  font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--accent);
+  border: 1px solid var(--line-strong); border-radius: 4px; padding: 1px 6px;
+}
+
+/* Toolbar */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.toolbar .label { font-family: var(--mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-right: 4px; }
+.chip {
+  appearance: none; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+  font: 500 13px/1 var(--sans); padding: 8px 12px; border-radius: 999px; cursor: pointer;
+  transition: background .15s, border-color .15s, color .15s;
+}
+.chip:hover { border-color: var(--accent); }
+.chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.count { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-left: auto; }
+
+/* Tables */
+.table-wrap {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: var(--shadow); overflow-x: auto; max-width: 100%;
+}
+table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; }
+caption { text-align: left; padding: 14px 16px 10px; font-weight: 600; font-size: 15px; color: var(--ink); }
+caption span { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 8px; }
+th, td { padding: 11px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+thead th {
+  position: sticky; top: 0; z-index: 2; background: var(--surface-2); color: var(--muted);
+  font-family: var(--mono); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; font-weight: 600;
+  white-space: nowrap; border-bottom: 1px solid var(--line-strong);
+}
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: var(--surface-3); }
+tbody tr:hover td:first-child { background: var(--surface-3); }
+
+#main-table { min-width: 1480px; }
+#main-table th:first-child, #main-table td:first-child {
+  position: sticky; left: 0; z-index: 1; background: var(--surface); min-width: 168px;
+  box-shadow: 1px 0 0 var(--line);
+}
+#main-table thead th:first-child { z-index: 3; background: var(--surface-2); }
+#main-table tbody tr:hover td:first-child { background: var(--surface-3); }
+
+.platform { display: flex; flex-direction: column; gap: 2px; }
+.platform .rank {
+  font-family: var(--mono); font-size: 10px; font-weight: 600; color: var(--muted);
+  letter-spacing: .08em;
+}
+.platform .name { font-weight: 700; font-size: 14px; color: var(--ink); }
+.platform .domain { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+.platform a { color: inherit; text-decoration: none; }
+.platform a:hover .name { color: var(--accent); text-decoration: underline; }
+
+.mono { font-family: var(--mono); font-size: 12px; }
+.price { font-family: var(--mono); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.price small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); white-space: normal; }
+
+.badge {
+  display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 10px;
+  font-weight: 600; letter-spacing: .04em; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid transparent; white-space: nowrap; margin-bottom: 4px;
+}
+.badge.first { background: var(--good-soft); color: var(--good); border-color: var(--good); }
+.badge.value { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.badge.backup { background: var(--warn-soft); color: var(--warn); border-color: var(--warn); }
+.badge.neutral { background: var(--surface-2); color: var(--muted); border-color: var(--line-strong); }
+
+.verdict { font-weight: 600; font-size: 13px; }
+.risk { color: var(--muted); font-size: 12px; margin-top: 4px; line-height: 1.45; }
+
+.score-cell { display: flex; flex-direction: column; gap: 4px; min-width: 64px; }
+.score-num { font-family: var(--mono); font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.score-bar { display: block; height: 4px; border-radius: 2px; background: var(--surface-2); overflow: hidden; width: 56px; }
+.score-bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.score-cell.high .score-num { color: var(--good); }
+.score-cell.high .score-bar i { background: var(--good); }
+.score-cell.mid .score-num { color: var(--accent); }
+.score-cell.low .score-num { color: var(--warn); }
+.score-cell.low .score-bar i { background: var(--warn); }
+
+/* Scoring model */
+.rubric-table { min-width: 760px; }
+.rubric-table td:first-child { font-weight: 600; white-space: nowrap; }
+.rubric-table td:nth-child(2) { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+.matrix-table { min-width: 820px; }
+.matrix-table td, .matrix-table th { text-align: center; }
+.matrix-table td:first-child, .matrix-table th:first-child { text-align: left; }
+.matrix-table td:first-child { font-weight: 600; white-space: nowrap; }
+.s {
+  display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 26px;
+  border-radius: 6px; font-family: var(--mono); font-weight: 600; font-size: 12px;
+}
+.s5 { background: var(--good-soft); color: var(--good); }
+.s4 { background: var(--good-soft); color: var(--good); opacity: .82; }
+.s3 { background: var(--warn-soft); color: var(--warn); }
+.s2 { background: var(--bad-soft); color: var(--bad); opacity: .85; }
+.s1 { background: var(--bad-soft); color: var(--bad); }
+.total { font-family: var(--mono); font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; }
+.rank-pill {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px;
+  border-radius: 999px; background: var(--surface-2); color: var(--muted); font-family: var(--mono);
+  font-size: 11px; font-weight: 600;
+}
+.rank-pill.top { background: var(--good-soft); color: var(--good); }
+
+/* Cost bars */
+.cost-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.bars { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.bars h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+.bars .sub { margin: 0 0 6px; font-size: 12px; color: var(--muted); }
+.bar-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 88px; align-items: center; gap: 10px; }
+.bar-row .bl { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { display: block; height: 18px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.bar-fill.top { background: var(--good); }
+.bar-fill.quote { background: repeating-linear-gradient(135deg, var(--surface-2), var(--surface-2) 6px, var(--line) 6px, var(--line) 7px); }
+.bar-row .bv { font-family: var(--mono); font-size: 12px; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-row .bv small { font-weight: 400; color: var(--muted); }
+
+/* Scenario cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px; box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 10px; min-width: 0;
+}
+.card .scene { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.card h3 { margin: 0; font-size: 15px; font-weight: 700; line-height: 1.35; }
+.card .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.card .pick .who { font-weight: 700; font-size: 14px; color: var(--good); }
+.card .pick .alt { font-size: 12px; color: var(--muted); }
+.card .pick .alt b { color: var(--ink); font-weight: 600; }
+.card p { margin: 0; font-size: 13px; color: var(--ink); }
+.card .todo { font-size: 12px; color: var(--muted); border-top: 1px dashed var(--line); padding-top: 8px; }
+.card .todo b { color: var(--warn); font-weight: 600; }
+
+/* Excluded table */
+#excluded-table { min-width: 980px; }
+#excluded-table td:first-child { font-weight: 600; white-space: nowrap; }
+#excluded-table .url { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+#excluded-table .no { color: var(--bad); font-weight: 600; white-space: nowrap; }
+
+/* Evidence */
+.evidence { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.ev {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px; box-shadow: var(--shadow); min-width: 0;
+}
+.ev h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; }
+.ev p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.ev.verified h3 { color: var(--good); }
+.ev.claimed h3 { color: var(--accent); }
+.ev.unverified h3 { color: var(--warn); }
+.ev.fixed h3 { color: var(--bad); }
+.caveat {
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px;
+  padding: 12px 16px; font-size: 12px; color: var(--muted); line-height: 1.65;
+}
+.caveat b { color: var(--ink); }
+
+/* Footer */
+.foot { border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px; color: var(--muted); }
+.foot h2 { font-size: 13px; margin: 0 0 6px; color: var(--ink); }
+.foot ul { margin: 0; padding-left: 18px; columns: 2; column-gap: 28px; }
+.foot li { break-inside: avoid; margin-bottom: 2px; }
+.foot code { font-family: var(--mono); font-size: 11px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+
+@media (max-width: 720px) {
+  .stamp { text-align: left; border-left: none; border-top: 2px solid var(--line-strong); padding-left: 0; padding-top: 8px; }
+  .bar-row { grid-template-columns: 112px minmax(0, 1fr) 76px; gap: 8px; }
+  .bar-row .bl { font-size: 11px; }
+  .foot ul { columns: 1; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tile .v { font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+
+<div class="page">
+  <header class="masthead">
+    <div>
+      <p class="eyebrow">上游选型 · HUMAN / PerimeterX Press-and-Hold</p>
+      <h1>全球按压验证码平台对标分析</h1>
+      <p class="dek">对 6 家提供 HUMAN / PerimeterX 按压式验证码识别能力的平台做横向对标：任务类型、Roblox 适配、返回凭证、代理要求、单价、成功率与耗时、免费测试、综合评分与选型建议。所有“支持”均以官方 API 文档中的独立任务类型或参数为准。</p>
+    </div>
+    <div class="stamp">
+      查询日期 <strong>2026-12-15 / 16</strong><br>
+      候选 <strong>6 家</strong> · 已排除 <strong>11 家</strong><br>
+      核验口径 <strong>官方文档 / 价格页 / 实时价格接口</strong>
+    </div>
+  </header>
+
+  <section class="tiles" aria-label="关键数字">
+    <div class="tile accent">
+      <div class="k">候选平台</div>
+      <div class="v">6 <small>家</small></div>
+      <div class="n">均有独立 HUMAN / PerimeterX 任务</div>
+    </div>
+    <div class="tile">
+      <div class="k">已排除</div>
+      <div class="v">11 <small>家</small></div>
+      <div class="n">无 HUMAN / PerimeterX 独立任务</div>
+    </div>
+    <div class="tile good">
+      <div class="k">最低单价</div>
+      <div class="v">$0.50 <small>/ 1k</small></div>
+      <div class="n">CaptchaSolv · live getPricing</div>
+    </div>
+    <div class="tile good">
+      <div class="k">最高综合评分</div>
+      <div class="v">4.30 <small>/ 5</small></div>
+      <div class="n">CaptchaSolv · 通用权重</div>
+    </div>
+    <div class="tile">
+      <div class="k">支持 Roblox</div>
+      <div class="v">3 <small>家</small></div>
+      <div class="n">CaptchaSolv · Bypass Fast · SolveHub</div>
+    </div>
+    <div class="tile warn">
+      <div class="k">公开 P95</div>
+      <div class="v">1 <small>家</small></div>
+      <div class="n">NexCaptcha · 97.1% / 8.7s / P95 20.4s</div>
+    </div>
+  </section>
+
+  <section aria-labelledby="sec-main">
+    <div class="section-head">
+      <span class="num">01</span>
+      <h2 id="sec-main">核心分析总表</h2>
+      <span class="hint">按综合评分排序；单价为每 1,000 次成功识别；点击平台名可打开官网</span>
+    </div>
+    <div class="toolbar" role="group" aria-label="筛选平台" style="margin: 10px 0;">
+      <span class="label">筛选</span>
+      <button class="chip" type="button" data-filter="all" aria-pressed="true">全部</button>
+      <button class="chip" type="button" data-filter="roblox" aria-pressed="false">支持 Roblox</button>
+      <button class="chip" type="button" data-filter="perf" aria-pressed="false">有公开耗时 / 成功率</button>
+      <button class="chip" type="button" data-filter="trial" aria-pressed="false">有免费试用</button>
+      <span class="count" id="row-count">显示 6 / 6 家</span>
+    </div>
+    <div class="table-wrap">
+      <table id="main-table">
+        <caption>平台对标明细 <span>综合评分 = Σ(维度得分 × 权重)，满分 5 分；评分口径见 02</span></caption>
+        <thead>
+          <tr>
+            <th>平台</th>
+            <th>任务类型（TaskType）</th>
+            <th>HUMAN / 按压支持</th>
+            <th>Roblox 适配</th>
+            <th>返回凭证</th>
+            <th>代理要求</th>
+            <th>单价（USD/1k）</th>
+            <th>成功率 / 耗时 / P95</th>
+            <th>免费测试 &amp; 结算</th>
+            <th>综合评分</th>
+            <th>结论与风险</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-roblox="1" data-perf="0" data-trial="1">
+            <td>
+              <div class="platform">
+                <span class="rank">#01</span>
+                <a href="https://captchasolv.com/" target="_blank" rel="noopener"><span class="name">CaptchaSolv</span></a>
+                <span class="domain">captchasolv.com</span>
+              </div>
+            </td>
+            <td>HumanSecurity（别名 PerimeterX）；press-and-hold + press-once</td>
+            <td><span class="badge neutral">原生专用</span></td>
+            <td>专用 · 仅 roblox.com；非 roblox.com 主机 errorId 12</td>
+            <td>cookie（_px3 / _px2）+ token + userAgent</td>
+            <td>示例必带；schema 标可选；IP 绑定、同出口、UA 复用；无 ProxyLess</td>
+            <td><span class="price">$0.50</span></td>
+            <td>成功率未公开；耗时未公开（文档示例 12.1s）；P95 未公开</td>
+            <td>$0.10（邮箱验证）；官网称 Free 10K；支付方式未公开</td>
+            <td>
+              <div class="score-cell high">
+                <span class="score-num">4.30</span>
+                <span class="score-bar"><i style="width:86%"></i></span>
+              </div>
+            </td>
+            <td>
+              <span class="badge first">首选</span>
+              <div class="verdict">Roblox 网页端首选</div>
+              <div class="risk">仅 roblox.com；errorId 12 未列入错误表；proxy 未标 required；无公开成功率；支付方式未公开</div>
+            </td>
+          </tr>
+          <tr data-roblox="1" data-perf="1" data-trial="1">
+            <td>
+              <div class="platform">
+                <span class="rank">#02</span>
+                <a href="https://bypass.fast/" target="_blank" rel="noopener"><span class="name">Bypass Fast</span></a>
+                <span class="domain">bypass.fast</span>
+              </div>
+            </td>
+            <td>POST /v1/solve/perimeterx（mode=init + mode=holdcaptcha）</td>
+            <td><span class="badge neutral">原生专用</span></td>
+            <td>官方站点清单含 Roblox PXbf8PROpW；含 roblox-win / roblox-mac 桌面端 in-app 流程</td>
+            <td>cookie 集（_px3 / _pxhd / _pxvid / pxcts）+ session + ua + accept_language + client_hints</td>
+            <td>必须自带；init / 自身请求 / hold 同一出口；UA / 语言 / 指纹一致；session 30 分钟；无 ProxyLess</td>
+            <td><span class="price">询价<small>其他 solver $2.00</small></span></td>
+            <td>成功率未公开；init 5–15s、hold 15–50s（官方文档）；P95 未公开</td>
+            <td>审批后 100 次（$0.20）；Stripe / NOWPayments；无支付宝/微信</td>
+            <td>
+              <div class="score-cell high">
+                <span class="score-num">3.75</span>
+                <span class="score-bar"><i style="width:75%"></i></span>
+              </div>
+            </td>
+            <td>
+              <span class="badge first">首选</span>
+              <div class="verdict">Roblox 桌面端 in-app 首选（需询价）</div>
+              <div class="risk">PerimeterX 价格不透明；需人工审批；被拒 hold 计费；无公开成功率</div>
+            </td>
+          </tr>
+          <tr data-roblox="0" data-perf="1" data-trial="1">
+            <td>
+              <div class="platform">
+                <span class="rank">#03</span>
+                <a href="https://capzy.ai/" target="_blank" rel="noopener"><span class="name">Capzy</span></a>
+                <span class="domain">capzy.ai</span>
+              </div>
+            </td>
+            <td>AntiPerimeterXTask（$3/1k，21.6s）；PerimeterXInvisibleTask（$3/1k，13.0s）；AntiPerimeterXBlockTask 已停用</td>
+            <td><span class="badge neutral">原生专用</span></td>
+            <td>部分 · 仅 blockPostData 示例提到 Roblox challenge_id</td>
+            <td>cookie 集 + userAgent + challengePresented + holdDurationSec + holdStrategy + challengeTimeMs + collectorEvents + ipBound + consumedBlock + blockAppId + blockHostUrl</td>
+            <td>必须（IP 绑定）；无 ProxyLess；Block Replay 已停用</td>
+            <td><span class="price">$3.00</span></td>
+            <td>成功率未公开（整体 99.2%，非分类型）；21.6s（AntiPerimeterXTask）/ 13.0s（Invisible）— 官网宣称；P95 未公开</td>
+            <td>$0.10（约 100 次）；Stripe / PayPal；加密与电汇/ACH 即将上线；无支付宝/发票</td>
+            <td>
+              <div class="score-cell mid">
+                <span class="score-num">3.60</span>
+                <span class="score-bar"><i style="width:72%"></i></span>
+              </div>
+            </td>
+            <td>
+              <span class="badge backup">备选</span>
+              <div class="verdict">备选（凭证参数最全）</div>
+              <div class="risk">21.6s 偏慢；Block Replay 已停用；无 ProxyLess；README 的 $0.001/10s 已过时</div>
+            </td>
+          </tr>
+          <tr data-roblox="1" data-perf="0" data-trial="1">
+            <td>
+              <div class="platform">
+                <span class="rank">#04</span>
+                <a href="https://www.tiam.codes/" target="_blank" rel="noopener"><span class="name">SolveHub</span></a>
+                <span class="domain">tiam.codes</span>
+              </div>
+            </td>
+            <td>perimeterx + roblox_captcha（Roblox 登录 captchav2 redemption token）</td>
+            <td><span class="badge neutral">原生专用</span></td>
+            <td>支持 · Roblox Captcha 登录类型；无需代理</td>
+            <td>cookies（_px3 / _pxvid / _pxhd）+ useragent + headers；Roblox 返回 token</td>
+            <td>PerimeterX 必须（http / https / socks5）；同 proxy + 完整 cookie + 返回 UA；Roblox Captcha 不需要代理</td>
+            <td><span class="price">$1.50<small>PerimeterX；Roblox Captcha $4.00</small></span></td>
+            <td>成功率未公开；耗时未公开（PerimeterX 软超时 210s）；P95 未公开</td>
+            <td>$0.10（邮箱 + Telegram，1 并发）；无公开卡/Alipay/微信/USDT/PayPal 自动接口；充值码/Cregis/运营结算</td>
+            <td>
+              <div class="score-cell mid">
+                <span class="score-num">3.50</span>
+                <span class="score-bar"><i style="width:70%"></i></span>
+              </div>
+            </td>
+            <td>
+              <span class="badge value">性价比</span>
+              <div class="verdict">性价比推荐（登录链路）</div>
+              <div class="risk">无公开成功率；软超时 210s；支付方式不公开；试用需 Telegram</div>
+            </td>
+          </tr>
+          <tr data-roblox="0" data-perf="1" data-trial="1">
+            <td>
+              <div class="platform">
+                <span class="rank">#05</span>
+                <a href="https://nexcaptcha.net/" target="_blank" rel="noopener"><span class="name">NexCaptcha</span></a>
+                <span class="domain">nexcaptcha.net</span>
+              </div>
+            </td>
+            <td>PerimeterXTask（必填 websiteURL、websiteKey、userAgent、proxy、_px3 cookies；移动端 x-px-authorization）</td>
+            <td><span class="badge neutral">原生专用</span></td>
+            <td>未提及</td>
+            <td>_px3 cookies + userAgent（移动端 x-px-authorization）</td>
+            <td>必须 proxy + userAgent；同一会话不换；无 ProxyLess</td>
+            <td><span class="price">$4.49<small>量级折扣 10% / 20% / 30%</small></span></td>
+            <td>97.1% / 8.7s / P95 20.4s（官网宣称，30 天口径）</td>
+            <td>注册送测试额度（金额未公开）；支付宝 / 微信 / USDT / 对公转账</td>
+            <td>
+              <div class="score-cell mid">
+                <span class="score-num">3.10</span>
+                <span class="score-bar"><i style="width:62%"></i></span>
+              </div>
+            </td>
+            <td>
+              <span class="badge backup">备选</span>
+              <div class="verdict">质量备选（唯一公开 P95）</div>
+              <div class="risk">docs/status 子域 530；未提 Roblox；单价最高</div>
+            </td>
+          </tr>
+          <tr data-roblox="0" data-perf="1" data-trial="0">
+            <td>
+              <div class="platform">
+                <span class="rank">#06</span>
+                <a href="https://captchas.io/" target="_blank" rel="noopener"><span class="name">captchas.io</span></a>
+                <span class="domain">captchas.io</span>
+              </div>
+            </td>
+            <td>method=px_human（v1 文档）；block_mode xhr / html；必填 key、method、block_mode、block_data、init_cookies、user_agent、pageurl、proxy</td>
+            <td><span class="badge neutral">原生专用</span></td>
+            <td>未提及</td>
+            <td>clearance cookie（字段未文档化，需实测）</td>
+            <td>支持自定义 HTTP / HTTPS / SOCKS4 / SOCKS5；px_human 表标 required；无 ProxyLess</td>
+            <td><span class="price">$6.00<small>月套餐 $22 起</small></span></td>
+            <td>宣称 99%（全类型）；35–50s；P95 未公开</td>
+            <td>未公开；卡 / PayPal / 加密</td>
+            <td>
+              <div class="score-cell low">
+                <span class="score-num">2.15</span>
+                <span class="score-bar"><i style="width:43%"></i></span>
+              </div>
+            </td>
+            <td>
+              <span class="badge backup">备选</span>
+              <div class="verdict">老牌备选</div>
+              <div class="risk">px_human 仅 v1 文档；v2 文档无 PerimeterX；35–50s；返回字段未文档化；无免费试用</div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="sec-score">
+    <div class="section-head">
+      <span class="num">02</span>
+      <h2 id="sec-score">评分模型与得分</h2>
+      <span class="hint">满分 5 分；加权总分 = Σ(维度得分 × 权重)；通用权重，可按场景调整侧重</span>
+    </div>
+    <div class="table-wrap" style="margin-top: 10px;">
+      <table class="rubric-table">
+        <caption>权重与评分口径 <span>1–5 分制；询价不透明按 2 分计</span></caption>
+        <thead>
+          <tr><th>维度</th><th>权重</th><th>评分口径</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>价格竞争力</td><td>25%</td><td>5: ≤$1/1k；4: $1–2；3: $2–3.5；2: $3.5–5；1: &gt;$5；询价不透明按 2</td></tr>
+          <tr><td>HUMAN / 按压原生支持</td><td>20%</td><td>5: 独立 HUMAN/PerimeterX 任务 + press-and-hold 专用参数；4: 独立任务但无专用 hold 参数；3: 仅示例/间接；2: 未提及；1: 不支持</td></tr>
+          <tr><td>Roblox 适配</td><td>20%</td><td>5: 官方明确 Roblox 专用/桌面端流程；4: 明确支持 Roblox；3: 仅示例提及；2: 未提及；1: 不支持</td></tr>
+          <tr><td>返回凭证完整度</td><td>10%</td><td>5: cookie + UA + headers + session/指纹参数；4: cookie + UA；3: 仅 cookie/UA 之一；2: 字段未文档化；1: 无</td></tr>
+          <tr><td>性能透明度</td><td>10%</td><td>5: 公开成功率 + 耗时 + P95；4: 公开成功率或耗时且口径明确；3: 仅整体/分类型宣称；2: 仅示例耗时；1: 全未公开</td></tr>
+          <tr><td>接入与商务便利</td><td>15%</td><td>5: 免费试用 + 多支付 + 文档可读 + 中文支持；4: 试用 + 主流支付；3: 试用但支付受限/需审批；2: 试用门槛高/文档异常；1: 无试用且支付不明</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-wrap" style="margin-top: 12px;">
+      <table class="matrix-table">
+        <caption>得分矩阵 <span>5 深绿 / 4 浅绿 / 3 黄 / 2 橙 / 1 红</span></caption>
+        <thead>
+          <tr>
+            <th>平台</th>
+            <th>价格 25%</th>
+            <th>HUMAN 20%</th>
+            <th>Roblox 20%</th>
+            <th>凭证 10%</th>
+            <th>性能 10%</th>
+            <th>商务 15%</th>
+            <th>加权总分</th>
+            <th>排名</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>CaptchaSolv</td>
+            <td><span class="s s5">5</span></td><td><span class="s s5">5</span></td><td><span class="s s5">5</span></td>
+            <td><span class="s s4">4</span></td><td><span class="s s2">2</span></td><td><span class="s s3">3</span></td>
+            <td><span class="total">4.30</span></td><td><span class="rank-pill top">1</span></td>
+          </tr>
+          <tr>
+            <td>Bypass Fast</td>
+            <td><span class="s s2">2</span></td><td><span class="s s5">5</span></td><td><span class="s s5">5</span></td>
+            <td><span class="s s5">5</span></td><td><span class="s s3">3</span></td><td><span class="s s3">3</span></td>
+            <td><span class="total">3.75</span></td><td><span class="rank-pill">2</span></td>
+          </tr>
+          <tr>
+            <td>Capzy</td>
+            <td><span class="s s3">3</span></td><td><span class="s s5">5</span></td><td><span class="s s3">3</span></td>
+            <td><span class="s s5">5</span></td><td><span class="s s3">3</span></td><td><span class="s s3">3</span></td>
+            <td><span class="total">3.60</span></td><td><span class="rank-pill">3</span></td>
+          </tr>
+          <tr>
+            <td>SolveHub</td>
+            <td><span class="s s4">4</span></td><td><span class="s s4">4</span></td><td><span class="s s4">4</span></td>
+            <td><span class="s s4">4</span></td><td><span class="s s2">2</span></td><td><span class="s s2">2</span></td>
+            <td><span class="total">3.50</span></td><td><span class="rank-pill">4</span></td>
+          </tr>
+          <tr>
+            <td>NexCaptcha</td>
+            <td><span class="s s2">2</span></td><td><span class="s s4">4</span></td><td><span class="s s2">2</span></td>
+            <td><span class="s s3">3</span></td><td><span class="s s5">5</span></td><td><span class="s s4">4</span></td>
+            <td><span class="total">3.10</span></td><td><span class="rank-pill">5</span></td>
+          </tr>
+          <tr>
+            <td>captchas.io</td>
+            <td><span class="s s1">1</span></td><td><span class="s s4">4</span></td><td><span class="s s2">2</span></td>
+            <td><span class="s s2">2</span></td><td><span class="s s2">2</span></td><td><span class="s s2">2</span></td>
+            <td><span class="total">2.15</span></td><td><span class="rank-pill">6</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="sec-cost">
+    <div class="section-head">
+      <span class="num">03</span>
+      <h2 id="sec-cost">成本测算</h2>
+      <span class="hint">USD，不含代理费；按公开单价线性测算</span>
+    </div>
+    <div class="cost-layout" style="margin-top: 10px;">
+      <div class="bars">
+        <h3>10 万次/月成本对比</h3>
+        <p class="sub">条形长度按 $600 上限等比缩放；Bypass Fast 的 PerimeterX 需询价</p>
+        <div class="bar-row">
+          <span class="bl">CaptchaSolv</span>
+          <span class="bar-track"><span class="bar-fill top" style="width:8.3%"></span></span>
+          <span class="bv">$50.00</span>
+        </div>
+        <div class="bar-row">
+          <span class="bl">SolveHub（PerimeterX）</span>
+          <span class="bar-track"><span class="bar-fill" style="width:25%"></span></span>
+          <span class="bv">$150.00</span>
+        </div>
+        <div class="bar-row">
+          <span class="bl">Capzy</span>
+          <span class="bar-track"><span class="bar-fill" style="width:50%"></span></span>
+          <span class="bv">$300.00</span>
+        </div>
+        <div class="bar-row">
+          <span class="bl">SolveHub（Roblox Captcha）</span>
+          <span class="bar-track"><span class="bar-fill" style="width:66.7%"></span></span>
+          <span class="bv">$400.00</span>
+        </div>
+        <div class="bar-row">
+          <span class="bl">NexCaptcha</span>
+          <span class="bar-track"><span class="bar-fill" style="width:67.35%"></span></span>
+          <span class="bv">$404.10</span>
+        </div>
+        <div class="bar-row">
+          <span class="bl">captchas.io</span>
+          <span class="bar-track"><span class="bar-fill" style="width:100%"></span></span>
+          <span class="bv">$600.00</span>
+        </div>
+        <div class="bar-row">
+          <span class="bl">Bypass Fast</span>
+          <span class="bar-track"><span class="bar-fill quote" style="width:100%"></span></span>
+          <span class="bv">询价</span>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <caption>按月识别量测算 <span>NexCaptcha 按 10% 档折扣测算；更高量级折扣需确认</span></caption>
+          <thead>
+            <tr>
+              <th>平台 / 方案</th>
+              <th>公开单价（USD/1k）</th>
+              <th>10 万次/月</th>
+              <th>50 万次/月</th>
+              <th>100 万次/月</th>
+              <th>相对 CaptchaSolv</th>
+              <th>备注</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>CaptchaSolv</td><td class="mono">$0.50</td><td class="mono">$50.00</td><td class="mono">$250.00</td><td class="mono">$500.00</td><td class="mono">1.00x</td><td>roblox.com only；不含代理费</td></tr>
+            <tr><td>SolveHub（PerimeterX）</td><td class="mono">$1.50</td><td class="mono">$150.00</td><td class="mono">$750.00</td><td class="mono">$1,500.00</td><td class="mono">3.00x</td><td>不含代理费</td></tr>
+            <tr><td>SolveHub（Roblox Captcha）</td><td class="mono">$4.00</td><td class="mono">$400.00</td><td class="mono">$2,000.00</td><td class="mono">$4,000.00</td><td class="mono">8.00x</td><td>无需代理</td></tr>
+            <tr><td>Capzy</td><td class="mono">$3.00</td><td class="mono">$300.00</td><td class="mono">$1,500.00</td><td class="mono">$3,000.00</td><td class="mono">6.00x</td><td>21.6s；不含代理费</td></tr>
+            <tr><td>NexCaptcha</td><td class="mono">$4.49（10 万+ 9 折 $4.041）</td><td class="mono">$404.10</td><td class="mono">$2,020.50</td><td class="mono">$4,041.00</td><td class="mono">8.08x</td><td>量级折扣最高 30%，档位需确认</td></tr>
+            <tr><td>captchas.io</td><td class="mono">$6.00</td><td class="mono">$600.00</td><td class="mono">$3,000.00</td><td class="mono">$6,000.00</td><td class="mono">12.00x</td><td>35–50s；不含代理费</td></tr>
+            <tr><td>Bypass Fast</td><td class="mono">询价（其他 solver $2.00）</td><td class="mono">询价</td><td class="mono">询价</td><td class="mono">询价</td><td class="mono">—</td><td>PerimeterX 按账户报价</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="sec-pick">
+    <div class="section-head">
+      <span class="num">04</span>
+      <h2 id="sec-pick">选型建议</h2>
+      <span class="hint">综合评分为通用参考；实际采购按场景优先级选择，并至少保留一家备选做双活</span>
+    </div>
+    <div class="cards" style="margin-top: 10px;">
+      <article class="card">
+        <span class="scene">场景 01 · Roblox 网页端</span>
+        <h3>roblox.com 网页端按压验证</h3>
+        <div class="pick"><span class="who">CaptchaSolv</span><span class="alt">备选 <b>SolveHub（PerimeterX）</b></span></div>
+        <p>$0.50/1k 最低价，HumanSecurity / PerimeterX 专用，press-and-hold + press-once，返回 _px3/_px2 cookie + UA。</p>
+        <div class="todo"><b>待确认：</b>实测 proxy 是否强制、errorId 12、目标站接受率；确认支付方式。</div>
+      </article>
+      <article class="card">
+        <span class="scene">场景 02 · Roblox 桌面端</span>
+        <h3>roblox-win / roblox-mac in-app 流程</h3>
+        <div class="pick"><span class="who">Bypass Fast</span><span class="alt">备选 <b>—</b></span></div>
+        <p>唯一在官方文档写明桌面端流程并公开支持站点清单的平台。</p>
+        <div class="todo"><b>待确认：</b>先询价、走审批；确认被拒 hold 计费条款。</div>
+      </article>
+      <article class="card">
+        <span class="scene">场景 03 · 性价比 / 登录链路</span>
+        <h3>预算优先或 Roblox 登录 token 链路</h3>
+        <div class="pick"><span class="who">SolveHub</span><span class="alt">备选 <b>CaptchaSolv</b></span></div>
+        <p>PerimeterX $1.50/1k；Roblox Captcha 登录类型 $4/1k 且无需代理。</p>
+        <div class="todo"><b>待确认：</b>确认支付/结算方式；软超时 210s 需实测。</div>
+      </article>
+      <article class="card">
+        <span class="scene">场景 04 · 质量优先</span>
+        <h3>需要公开 SLA 数据支撑评审</h3>
+        <div class="pick"><span class="who">NexCaptcha</span><span class="alt">备选 <b>Capzy</b></span></div>
+        <p>唯一公开 97.1% / 8.7s / P95 20.4s（30 天口径）。</p>
+        <div class="todo"><b>待确认：</b>docs/status 子域 530 需确认；未提 Roblox，需实测。</div>
+      </article>
+      <article class="card">
+        <span class="scene">场景 05 · 凭证参数最全</span>
+        <h3>需要完整 hold 参数与指纹字段</h3>
+        <div class="pick"><span class="who">Capzy</span><span class="alt">备选 <b>captchas.io</b></span></div>
+        <p>返回 cookie + UA + hold 参数 + collectorEvents + ipBound 等；$3/1k。</p>
+        <div class="todo"><b>待确认：</b>21.6s 偏慢；Block Replay 已停用；无 ProxyLess。</div>
+      </article>
+      <article class="card">
+        <span class="scene">场景 06 · 老牌备选</span>
+        <h3>需要老牌平台兜底</h3>
+        <div class="pick"><span class="who">captchas.io</span><span class="alt">备选 <b>—</b></span></div>
+        <p>老牌平台，支持自定义代理。</p>
+        <div class="todo"><b>待确认：</b>px_human 仅 v1 文档；35–50s；返回字段未文档化；无免费试用。</div>
+      </article>
+      <article class="card">
+        <span class="scene">场景 07 · 双活架构</span>
+        <h3>避免单点依赖</h3>
+        <div class="pick"><span class="who">CaptchaSolv + Bypass Fast / SolveHub</span></div>
+        <p>真正支持 HUMAN 的平台少且多为新平台，建议至少两家同时接入。</p>
+        <div class="todo"><b>待确认：</b>按目标站接受率切换；分别谈并发上限与 SLA。</div>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="sec-excluded">
+    <div class="section-head">
+      <span class="num">05</span>
+      <h2 id="sec-excluded">已排除平台</h2>
+      <span class="hint">11 家均无 HUMAN / PerimeterX 独立任务类型；不纳入按压验证码选型</span>
+    </div>
+    <div class="table-wrap" style="margin-top: 10px;">
+      <table id="excluded-table">
+        <caption>排除清单 <span>依据为官方 API 文档 / 价格页 / sitemap 核查</span></caption>
+        <thead>
+          <tr><th>平台</th><th>官网</th><th>HUMAN / PerimeterX</th><th>排除原因</th><th>证据</th><th>备注</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>2Captcha</td><td class="url">2captcha.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 独立任务；PerimeterX 页面标注暂不可用/开发中</td><td class="url">2captcha.com/p/perimeterx-solver；API 文档 54 个方法无对应 method</td><td>大客户可谈定制方案</td></tr>
+          <tr><td>CapSolver</td><td class="url">capsolver.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">docs.capsolver.com/en/guide/api-tasktype/；docs sitemap 无相关页面</td><td>reCAPTCHA v2 $0.80/1k；Turnstile $1.20/1k</td></tr>
+          <tr><td>Anti-Captcha</td><td class="url">anti-captcha.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">anti-captcha.com/apidoc</td><td>—</td></tr>
+          <tr><td>CapMonster Cloud</td><td class="url">capmonster.cloud</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">capmonster.cloud/en/prices/；sitemap-en 无相关页面</td><td>reCAPTCHA v2 $0.60/1k；Turnstile $1.30/1k</td></tr>
+          <tr><td>YesCaptcha</td><td class="url">yescaptcha.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">docs.yescaptcha.com/en/ 任务类型列表</td><td>—</td></tr>
+          <tr><td>CaptchaAI</td><td class="url">captchaai.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">captchaai.com/api-docs</td><td>线程套餐 $15–$300/月</td></tr>
+          <tr><td>DeathByCaptcha</td><td class="url">deathbycaptcha.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">deathbycaptcha.com/api 支持类型列表</td><td>从 $1.39/1k 起</td></tr>
+          <tr><td>EndCaptcha</td><td class="url">endcaptcha.com</td><td class="no">否</td><td>仅 image + reCAPTCHA 系列</td><td class="url">endcaptcha.com/api</td><td>套餐 $11.99/3k 起</td></tr>
+          <tr><td>SolveCaptcha</td><td class="url">solvecaptcha.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">solvecaptcha.com/ 价格表</td><td>reCAPTCHA v2 $0.55/1k</td></tr>
+          <tr><td>CaptchaSonic</td><td class="url">captchasonic.com</td><td class="no">否</td><td>无 HUMAN/PerimeterX 任务类型</td><td class="url">captchasonic.com/en/docs/api</td><td>—</td></tr>
+          <tr><td>NopeCHA</td><td class="url">nopecha.com</td><td class="no">仅演示</td><td>仅 PerimeterX 演示页，API Reference 无对应端点</td><td class="url">nopecha.com/api-reference；nopecha.com/captcha/perimeterx</td><td>订阅 $4.99–$99.99/月</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section aria-labelledby="sec-evidence">
+    <div class="section-head">
+      <span class="num">06</span>
+      <h2 id="sec-evidence">证据等级与核验说明</h2>
+      <span class="hint">区分“已验证 / 官方宣称 / 未验证”，避免把官方宣传当成实测结论</span>
+    </div>
+    <div class="evidence" style="margin-top: 10px;">
+      <div class="ev verified">
+        <h3>已验证 · 官方 API 文档存在独立任务类型/参数</h3>
+        <p>CaptchaSolv：HumanSecurity / PerimeterX（roblox.com only）；Bypass Fast：/v1/solve/perimeterx（init + holdcaptcha）；SolveHub：perimeterx + roblox_captcha；Capzy：AntiPerimeterXTask / PerimeterXInvisibleTask（Block Replay 已停用）；NexCaptcha：PerimeterXTask；captchas.io：method=px_human（v1 文档）。</p>
+      </div>
+      <div class="ev claimed">
+        <h3>官方宣称 · 未实测</h3>
+        <p>各平台成功率、耗时、P95、uptime、价格与折扣；Bypass Fast 的 Roblox 实际通过率、Capzy 的 21.6s / 13.0s 平均耗时、NexCaptcha 的 97.1% 接受率均未独立复现。</p>
+      </div>
+      <div class="ev unverified">
+        <h3>未验证 / 待确认</h3>
+        <p>Roblox 真实账号流程通过率、代理兼容性、长期稳定性；CaptchaSolv 的 HumanSecurity 实际成功率与 proxy 是否强制；captchas.io 的 px_human 返回字段；Capzy 的 Block Replay 何时恢复；Bypass Fast 的 PerimeterX 报价；NexCaptcha docs/status 子域 530 是否已修复。</p>
+      </div>
+      <div class="ev fixed">
+        <h3>本次修正</h3>
+        <p>① CaptchaSolv 此前被误判为“不支持 HUMAN”，实际文档有 HumanSecurity / PerimeterX（roblox.com only，$0.50/1k）；② Capzy 此前误用 README 的 $0.001/10s，实际求解器页为 $3/1k、21.6s（Invisible 13.0s），Block Replay 已停用；③ captchas.io 此前误标“未文档化”，实际 v1 methods.md 有 px_human；④ NexCaptcha docs/status 子域当前返回 Cloudflare 1016（530）。</p>
+      </div>
+    </div>
+    <div class="caveat" style="margin-top: 12px;">
+      <b>口径说明：</b>“未公开”= 官网 / 文档 / 价格页未披露；“待确认”= 官方资料存在冲突或缺失，需向客服核实；价格以查询当日页面 / 接口为准，可能随汇率 / 活动调整；综合评分为通用权重下的参考排序，具体场景以选型建议为准。
+    </div>
+  </section>
+
+  <footer class="foot">
+    <h2>数据来源（2026-12-15 直接抓取）</h2>
+    <ul>
+      <li><code>docsv2.captchasolv.com/docs/captcha-types/humansecurity</code></li>
+      <li><code>captchasolv.com/solve</code></li>
+      <li><code>captchasolv.com getPricing</code>（2026-12-15 返回 humansecurity: 0.0005）</li>
+      <li><code>bypass.fast/docs/solvers/perimeterx/overview</code></li>
+      <li><code>bypass.fast/pricing</code></li>
+      <li><code>tiam.codes/docs/perimeterx</code></li>
+      <li><code>tiam.codes/docs/roblox_captcha</code></li>
+      <li><code>capzy.ai/solvers/perimeterx</code></li>
+      <li><code>capzy.ai/solvers/perimeterx-invisible</code></li>
+      <li><code>capzy.ai/solvers/perimeterx-block</code></li>
+      <li><code>nexcaptcha.net/captcha-types/perimeterx-human</code></li>
+      <li><code>api.captchas.io/document/methods</code></li>
+    </ul>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var chips = Array.prototype.slice.call(document.querySelectorAll('.chip[data-filter]'));
+  var rows = Array.prototype.slice.call(document.querySelectorAll('#main-table tbody tr'));
+  var count = document.getElementById('row-count');
+
+  function apply(filter) {
+    var shown = 0;
+    rows.forEach(function (row) {
+      var ok = filter === 'all' || row.getAttribute('data-' + filter) === '1';
+      row.hidden = !ok;
+      if (ok) shown += 1;
+    });
+    count.textContent = '显示 ' + shown + ' / ' + rows.length + ' 家';
+    chips.forEach(function (chip) {
+      chip.setAttribute('aria-pressed', chip.getAttribute('data-filter') === filter ? 'true' : 'false');
+    });
+  }
+
+  chips.forEach(function (chip) {
+    chip.addEventListener('click', function () {
+      apply(chip.getAttribute('data-filter'));
+    });
+  });
+})();
+</script>

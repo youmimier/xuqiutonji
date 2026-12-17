@@ -55,6 +55,51 @@ const NAV_GROUPS: NavGroup[] = [
     ],
   },
   {
+    title: '需求雷达',
+    items: [
+      {
+        to: '/submit',
+        label: '提交需求',
+        icon: (
+          <path
+            d="M12 5v14M5 12h14"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        ),
+      },
+      {
+        to: '/wall',
+        label: '需求墙',
+        icon: (
+          <path
+            d="M4 5h7v6H4V5Zm9 0h7v6h-7V5ZM4 13h7v6H4v-6Zm9 0h7v6h-7v-6Z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+        ),
+      },
+      {
+        to: '/radar',
+        label: '需求分析',
+        icon: (
+          <path
+            d="M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l7-7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ),
+      },
+    ],
+  },
+  {
     title: '供应链情报',
     items: [
       {

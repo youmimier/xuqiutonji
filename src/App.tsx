@@ -8,6 +8,9 @@ import Categories from './pages/Categories';
 import Sourcing from './pages/Sourcing';
 import Vendors from './pages/Vendors';
 import Benchmarks from './pages/Benchmarks';
+import Submit from './pages/Submit';
+import Wall from './pages/Wall';
+import Radar from './pages/Radar';
 
 function SetupScreen() {
   return (
@@ -38,6 +41,9 @@ export default function App() {
           <Route path="sourcing" element={<Sourcing />} />
           <Route path="vendors" element={<Vendors />} />
           <Route path="benchmarks" element={<Benchmarks />} />
+          <Route path="submit" element={<Submit />} />
+          <Route path="wall" element={<Wall />} />
+          <Route path="radar" element={<Radar />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>

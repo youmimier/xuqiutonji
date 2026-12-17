@@ -1,0 +1,18 @@
+﻿序号,国家/地区,站点名称,URL,触发方式,实测结果,appId,页面文案,备注
+1,美国/全球,HUMAN Security 官网,https://www.humansecurity.com/,直接访问,403，Press & Hold,PXqJwPyMUA,Press & Hold to confirm you are a human (and not a bot),官方站，最适合做基线
+2,美国/全球,HUMAN Challenge 功能页,https://www.humansecurity.com/features/human-challenge/,直接访问,403，Press & Hold,PXqJwPyMUA,Press & Hold to confirm you are a human (and not a bot),官方功能页，说明文字完整
+3,美国,Zillow,https://www.zillow.com/,直接访问,403，Press & Hold,PXHYx10rg3,Press & Hold to confirm you are a human (and not a bot),房产站，稳定
+4,美国,Trulia,https://www.trulia.com/,直接访问,403，Press & Hold,PXYO6YjwLb,Press & Hold to confirm you are a human (and not a bot),房产站，稳定
+5,美国,The RealReal,https://www.therealreal.com/,直接访问,403，Press & Hold,PXev56mY37,Press & Hold to confirm you are a human (and not a bot),电商，稳定
+6,美国,Priceline,https://www.priceline.com/,直接访问,403，Press & Hold,PX9aTjSd0n,Press & Hold to confirm you are a human (and not a bot),旅游，稳定
+7,美国,Wayfair,https://www.wayfair.com/,直接访问,429，Press & Hold,PX3Vk96I6i,Press & Hold to confirm you are a human (and not a bot),家居，稳定
+8,美国,Walmart 搜索页,https://www.walmart.com/search?q=test,搜索页,200，Robot or human? + px-captcha,PXu6b0qd2S,Activate and hold the button to confirm that you're human,电商搜索场景
+9,加拿大,Walmart Canada 搜索页,https://www.walmart.ca/en/search?q=test,搜索页,200，Verify Your Identity + press and hold,PXnp9B16Cq,Please press and hold the button below to verify yourself,英文/法文，多语言
+10,加拿大,Wayfair Canada,https://www.wayfair.ca/,直接访问,429，Press & Hold,PX3Vk96I6i,Press & Hold to confirm you are a human (and not a bot),多地区
+11,英国,Wayfair UK,https://www.wayfair.co.uk/,直接访问,429，Press & Hold,PX3Vk96I6i,Press & Hold to confirm you are a human (and not a bot),多地区
+12,爱尔兰,Wayfair Ireland,https://www.wayfair.ie/,直接访问,429，Press & Hold,PX3Vk96I6i,Press & Hold to confirm you are a human (and not a bot),多地区
+13,德国,Wayfair Germany,https://www.wayfair.de/,直接访问,429，Press & Hold,PX3Vk96I6i,Press & Hold to confirm you are a human (and not a bot),多地区
+14,墨西哥,Walmart Mexico,https://www.walmart.com.mx/,直接访问,200，Verifica tu identidad + Mantén presionado,PXAFlYiz9n,Mantén presionado el botón para confirmar que no eres un robot,西班牙语，多语言
+15,美国,Walmart 首页,https://www.walmart.com/,首页,200 正常页 + PX 脚本,PXu6b0qd2S,搜索/加购更容易触发,需触发
+16,加拿大,Walmart Canada 首页,https://www.walmart.ca/,首页,200 正常页 + PX 脚本,PXnp9B16Cq,搜索页触发,需触发
+17,美国,Target,https://www.target.com/,首页/搜索,首页有 PX 脚本；搜索实测 429,动态,需换 IP/UA 复测,需触发

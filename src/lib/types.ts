@@ -5,6 +5,13 @@ export interface Category {
   name: string;
   sort_order: number;
   is_deleted: boolean;
+  // ---- 验证类型数据库字段（需求雷达）----
+  category: string; // 类型分类：风控验证 / 行为验证 / 图像验证 / 短信验证 / 其他
+  support_status: SupportStatus;
+  priority: Priority;
+  tech_status: TechStatus;
+  product_status: ProductStatus;
+  description: string;
   created_at: string;
   updated_at: string;
 }
@@ -18,6 +25,11 @@ export interface RecordRow {
   screenshot_path: string | null;
   result: ResultType;
   remark: string;
+  // ---- 需求提交补充字段 ----
+  website: string;
+  scenario: string;
+  contact: string;
+  submitter_id: string;
   created_by: string | null;
   created_by_email: string | null;
   created_at: string;
@@ -205,3 +217,57 @@ export const CURRENCY_SYMBOL: Record<CurrencyCode, string> = {
   USD: '$',
   CNY: '¥',
 };
+
+// ============================================================
+// 需求雷达（Captcha Radar）：验证类型数据库字段
+// ============================================================
+
+export type SupportStatus = 'supported' | 'evaluating' | 'unsupported';
+export type Priority = 'high' | 'medium' | 'low' | 'pending';
+export type TechStatus = 'not_evaluated' | 'evaluating' | 'feasible' | 'infeasible';
+export type ProductStatus = 'unplanned' | 'planned' | 'developing' | 'launched';
+
+export const TYPE_CATEGORIES = ['风控验证', '行为验证', '图像验证', '短信验证', '其他'];
+export const SCENARIOS = ['登录', '注册', '支付', '数据采集', '其他'];
+
+export const SUPPORT_STATUS_LABEL: Record<SupportStatus, string> = {
+  supported: '已支持',
+  evaluating: '评估中',
+  unsupported: '暂不支持',
+};
+
+export const SUPPORT_STATUS_STYLE: Record<SupportStatus, string> = {
+  supported: 'bg-emerald-50 text-emerald-700 ring-emerald-600/20',
+  evaluating: 'bg-amber-50 text-amber-700 ring-amber-600/20',
+  unsupported: 'bg-slate-100 text-slate-600 ring-slate-500/20',
+};
+
+export const PRIORITY_LABEL: Record<Priority, string> = {
+  high: '高',
+  medium: '中',
+  low: '低',
+  pending: '待评估',
+};
+
+export const TECH_STATUS_LABEL: Record<TechStatus, string> = {
+  not_evaluated: '未评估',
+  evaluating: '评估中',
+  feasible: '可行',
+  infeasible: '不可行',
+};
+
+export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = {
+  unplanned: '待规划',
+  planned: '已规划',
+  developing: '开发中',
+  launched: '已上线',
+};
+
+export const PRODUCT_STEPS: ProductStatus[] = ['unplanned', 'planned', 'developing', 'launched'];
+
+export interface TypeVote {
+  id: string;
+  category_id: string;
+  voter_id: string;
+  created_at: string;
+}

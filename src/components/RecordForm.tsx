@@ -6,6 +6,7 @@ import { markLocalWrite, unmarkLocalWrite } from '../lib/localWrites';
 import { useData } from '../lib/store';
 import {
   RESULT_LABEL,
+  SCENARIOS,
   type RecordInput,
   type RecordRow,
   type ResultType,
@@ -19,6 +20,10 @@ const emptyForm = (categoryId = ''): RecordInput => ({
   screenshot_path: null,
   result: 'pending',
   remark: '',
+  website: '',
+  scenario: '',
+  contact: '',
+  submitter_id: '',
 });
 
 export default function RecordForm({
@@ -197,6 +202,51 @@ export default function RecordForm({
                 </option>
               ))}
             </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div>
+            <label className="label" htmlFor="website">
+              目标网站
+            </label>
+            <input
+              id="website"
+              className="input"
+              placeholder="例如 ticketmaster.com"
+              value={form.website}
+              onChange={(e) => set('website', e.target.value)}
+            />
+          </div>
+          <div>
+            <label className="label" htmlFor="scenario">
+              使用场景
+            </label>
+            <select
+              id="scenario"
+              className="input"
+              value={form.scenario}
+              onChange={(e) => set('scenario', e.target.value)}
+            >
+              <option value="">未指定</option>
+              {SCENARIOS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="label" htmlFor="contact">
+              联系方式
+            </label>
+            <input
+              id="contact"
+              className="input"
+              placeholder="邮箱 / 微信（可选）"
+              value={form.contact}
+              onChange={(e) => set('contact', e.target.value)}
+            />
           </div>
         </div>
 

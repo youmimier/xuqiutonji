@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>国外 Press &amp; Hold 测试站</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --panel:#ffffff; --ink:#172033; --muted:#667085; --line:#e4e9f2;
+    --brand:#1f3a5f; --brand2:#2f5d8a; --accent:#e8f0fb; --ok:#0f7b4f; --okbg:#e8f7ef;
+    --warn:#9a5b00; --warnbg:#fff4df; --shadow:0 10px 30px rgba(23,32,51,.08);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0d1420; --panel:#131c2b; --ink:#e8eef8; --muted:#9aa8bd; --line:#243247;
+      --brand:#8fb7e8; --brand2:#b7d2f2; --accent:#1a2a40; --ok:#6ee7b7; --okbg:#123326;
+      --warn:#fbbf24; --warnbg:#3a2a0a; --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;line-height:1.55}
+  a{color:var(--brand2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1280px;margin:0 auto;padding:28px 20px 60px}
+  .hero{background:linear-gradient(135deg,#1f3a5f,#2f5d8a);color:#fff;border-radius:18px;padding:28px 28px 24px;box-shadow:var(--shadow);position:relative;overflow:hidden}
+  .hero:after{content:"";position:absolute;right:-80px;top:-80px;width:260px;height:260px;border-radius:50%;background:rgba(255,255,255,.08)}
+  .hero h1{margin:0 0 8px;font-size:28px;letter-spacing:.2px}
+  .hero p{margin:0;color:#dbe7f7;font-size:14px}
+  .hero .meta{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);color:#fff;border-radius:999px;padding:5px 10px;font-size:12px}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 22px}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+  .stat b{display:block;font-size:24px;line-height:1.1;color:var(--brand)}
+  .stat span{font-size:12px;color:var(--muted)}
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 12px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:7px 12px;font-size:13px;cursor:pointer;transition:.15s}
+  .chip:hover{border-color:var(--brand2)}
+  .chip.active{background:var(--brand);border-color:var(--brand);color:#fff}
+  .search{display:flex;align-items:center;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;min-width:260px}
+  .search input{border:0;outline:0;background:transparent;color:var(--ink);font-size:14px;width:100%}
+  .table-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden}
+  .table-scroll{overflow-x:auto}
+  table{width:100%;border-collapse:collapse;min-width:1120px}
+  th,td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:13px}
+  th{background:var(--accent);color:var(--brand);font-weight:700;white-space:nowrap;position:sticky;top:0;z-index:2}
+  tr:last-child td{border-bottom:0}
+  tbody tr:hover{background:rgba(47,93,138,.06)}
+  td.num{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+  td.region{white-space:nowrap}
+  .badge{display:inline-block;border-radius:999px;padding:3px 8px;font-size:12px;font-weight:600;white-space:nowrap}
+  .badge.ok{background:var(--okbg);color:var(--ok)}
+  .badge.warn{background:var(--warnbg);color:var(--warn)}
+  .badge.trigger{background:var(--accent);color:var(--brand)}
+  .url{word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px}
+  .appid{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:var(--accent);color:var(--brand);border-radius:6px;padding:2px 6px;white-space:nowrap;cursor:pointer}
+  .appid:hover{outline:1px solid var(--brand2)}
+  .copy-tip{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#172033;color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:99}
+  .copy-tip.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .section{margin-top:26px}
+  .section h2{font-size:18px;margin:0 0 10px;color:var(--brand)}
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;box-shadow:var(--shadow)}
+  .card h3{margin:0 0 6px;font-size:14px;color:var(--brand)}
+  .card p{margin:0;font-size:13px;color:var(--muted)}
+  .note{margin-top:14px;background:var(--warnbg);border:1px solid rgba(154,91,0,.25);color:var(--warn);border-radius:12px;padding:12px 14px;font-size:13px}
+  .tutorial{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .step{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+  .step.full{grid-column:1/-1}
+  .step h3{margin:0 0 8px;font-size:15px;color:var(--brand)}
+  .step p{margin:0 0 8px;font-size:13px;color:var(--muted)}
+  .step ol,.step ul{margin:6px 0 0 18px;padding:0;font-size:13px;color:var(--muted)}
+  .step li{margin:4px 0}
+  .step pre{margin:8px 0 0;background:var(--accent);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:12px;line-height:1.55;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .step code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;background:var(--accent);color:var(--brand);border-radius:5px;padding:1px 5px}
+  .step pre code{background:transparent;color:inherit;padding:0}
+  .mini-table{width:100%;border-collapse:collapse;margin-top:8px;font-size:12px}
+  .mini-table th,.mini-table td{border:1px solid var(--line);padding:7px 8px;text-align:left;vertical-align:top}
+  .mini-table th{background:var(--accent);color:var(--brand);white-space:nowrap}
+  @media (max-width:900px){.tutorial{grid-template-columns:1fr}}
+  .footer{margin-top:22px;color:var(--muted);font-size:12px;text-align:center}
+  @media (max-width:900px){
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .cards{grid-template-columns:1fr}
+    .hero h1{font-size:22px}
+    .search{min-width:100%;width:100%}
+  }
+  @media (max-width:560px){
+    .wrap{padding:16px 12px 40px}
+    .hero{padding:20px 18px}
+    .stats{grid-template-columns:1fr 1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>国外 Press &amp; Hold 测试站</h1>
+    <p>HUMAN / PerimeterX 按压式验证码 · 实测日期 2026-12-16 · 仅用于内部低频 QA</p>
+    <div class="meta">
+      <span class="pill">14 个可直接触发</span>
+      <span class="pill">3 个触发依赖</span>
+      <span class="pill">6 个国家/地区</span>
+      <span class="pill">官方站 + 生产站</span>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b>14</b><span>可直接触发 Press &amp; Hold</span></div>
+    <div class="stat"><b>3</b><span>PX 已接入但需触发</span></div>
+    <div class="stat"><b>6</b><span>国家/地区：美/加/英/爱/德/墨</span></div>
+    <div class="stat"><b>1</b><span>官方站：humansecurity.com</span></div>
+  </div>
+
+  <div class="toolbar">
+    <div class="chips" id="chips">
+      <button class="chip active" data-filter="all">全部</button>
+      <button class="chip" data-filter="official">官方站</button>
+      <button class="chip" data-filter="美国">美国</button>
+      <button class="chip" data-filter="加拿大">加拿大</button>
+      <button class="chip" data-filter="英国">英国</button>
+      <button class="chip" data-filter="爱尔兰">爱尔兰</button>
+      <button class="chip" data-filter="德国">德国</button>
+      <button class="chip" data-filter="墨西哥">墨西哥</button>
+      <button class="chip" data-filter="trigger">触发依赖</button>
+    </div>
+    <div class="search">
+      <span style="color:var(--muted)">⌕</span>
+      <input id="q" type="search" placeholder="搜索站点 / URL / appId / 文案">
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="table-scroll">
+      <table id="tbl">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>国家/地区</th>
+            <th>站点</th>
+            <th>URL</th>
+            <th>触发方式</th>
+            <th>实测结果</th>
+            <th>appId</th>
+            <th>页面文案</th>
+            <th>备注</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr data-region="official 美国" data-type="direct" data-search="humansecurity 官方 press hold pxqjwpymua">
+            <td class="num">1</td><td class="region">美国/全球</td><td><b>HUMAN Security 官网</b></td>
+            <td class="url"><a href="https://www.humansecurity.com/" target="_blank" rel="noopener">https://www.humansecurity.com/</a></td>
+            <td>直接访问</td><td><span class="badge ok">403 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PXqJwPyMUA">PXqJwPyMUA</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>官方站，最适合做基线</td>
+          </tr>
+          <tr data-region="official 美国" data-type="direct" data-search="humansecurity challenge 功能页 press hold pxqjwpymua">
+            <td class="num">2</td><td class="region">美国/全球</td><td><b>HUMAN Challenge 功能页</b></td>
+            <td class="url"><a href="https://www.humansecurity.com/features/human-challenge/" target="_blank" rel="noopener">https://www.humansecurity.com/features/human-challenge/</a></td>
+            <td>直接访问</td><td><span class="badge ok">403 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PXqJwPyMUA">PXqJwPyMUA</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>官方功能页，说明文字完整</td>
+          </tr>
+          <tr data-region="美国" data-type="direct" data-search="zillow 房产 press hold pxhyx10rg3">
+            <td class="num">3</td><td class="region">美国</td><td><b>Zillow</b></td>
+            <td class="url"><a href="https://www.zillow.com/" target="_blank" rel="noopener">https://www.zillow.com/</a></td>
+            <td>直接访问</td><td><span class="badge ok">403 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PXHYx10rg3">PXHYx10rg3</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>房产站，稳定</td>
+          </tr>
+          <tr data-region="美国" data-type="direct" data-search="trulia 房产 press hold pxyo6yjwlb">
+            <td class="num">4</td><td class="region">美国</td><td><b>Trulia</b></td>
+            <td class="url"><a href="https://www.trulia.com/" target="_blank" rel="noopener">https://www.trulia.com/</a></td>
+            <td>直接访问</td><td><span class="badge ok">403 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PXYO6YjwLb">PXYO6YjwLb</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>房产站，稳定</td>
+          </tr>
+          <tr data-region="美国" data-type="direct" data-search="therealreal 电商 press hold pxev56my37">
+            <td class="num">5</td><td class="region">美国</td><td><b>The RealReal</b></td>
+            <td class="url"><a href="https://www.therealreal.com/" target="_blank" rel="noopener">https://www.therealreal.com/</a></td>
+            <td>直接访问</td><td><span class="badge ok">403 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PXev56mY37">PXev56mY37</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>电商，稳定</td>
+          </tr>
+          <tr data-region="美国" data-type="direct" data-search="priceline 旅游 press hold px9atjsd0n">
+            <td class="num">6</td><td class="region">美国</td><td><b>Priceline</b></td>
+            <td class="url"><a href="https://www.priceline.com/" target="_blank" rel="noopener">https://www.priceline.com/</a></td>
+            <td>直接访问</td><td><span class="badge ok">403 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PX9aTjSd0n">PX9aTjSd0n</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>旅游，稳定</td>
+          </tr>
+          <tr data-region="美国" data-type="direct" data-search="wayfair 家居 press hold px3vk96i6i">
+            <td class="num">7</td><td class="region">美国</td><td><b>Wayfair</b></td>
+            <td class="url"><a href="https://www.wayfair.com/" target="_blank" rel="noopener">https://www.wayfair.com/</a></td>
+            <td>直接访问</td><td><span class="badge ok">429 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PX3Vk96I6i">PX3Vk96I6i</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>家居，稳定</td>
+          </tr>
+          <tr data-region="美国" data-type="direct" data-search="walmart 搜索 robot or human pxu6b0qd2s">
+            <td class="num">8</td><td class="region">美国</td><td><b>Walmart 搜索页</b></td>
+            <td class="url"><a href="https://www.walmart.com/search?q=test" target="_blank" rel="noopener">https://www.walmart.com/search?q=test</a></td>
+            <td>搜索页</td><td><span class="badge ok">200 · Robot or human?</span></td>
+            <td><span class="appid" data-copy="PXu6b0qd2S">PXu6b0qd2S</span></td>
+            <td>Activate and hold the button to confirm that you're human</td><td>电商搜索场景</td>
+          </tr>
+          <tr data-region="加拿大" data-type="direct" data-search="walmart canada 搜索 verify your identity pxnp9b16cq">
+            <td class="num">9</td><td class="region">加拿大</td><td><b>Walmart Canada 搜索页</b></td>
+            <td class="url"><a href="https://www.walmart.ca/en/search?q=test" target="_blank" rel="noopener">https://www.walmart.ca/en/search?q=test</a></td>
+            <td>搜索页</td><td><span class="badge ok">200 · Verify Your Identity</span></td>
+            <td><span class="appid" data-copy="PXnp9B16Cq">PXnp9B16Cq</span></td>
+            <td>Please press and hold the button below to verify yourself</td><td>英文/法文，多语言</td>
+          </tr>
+          <tr data-region="加拿大" data-type="direct" data-search="wayfair canada press hold px3vk96i6i">
+            <td class="num">10</td><td class="region">加拿大</td><td><b>Wayfair Canada</b></td>
+            <td class="url"><a href="https://www.wayfair.ca/" target="_blank" rel="noopener">https://www.wayfair.ca/</a></td>
+            <td>直接访问</td><td><span class="badge ok">429 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PX3Vk96I6i">PX3Vk96I6i</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>多地区</td>
+          </tr>
+          <tr data-region="英国" data-type="direct" data-search="wayfair uk press hold px3vk96i6i">
+            <td class="num">11</td><td class="region">英国</td><td><b>Wayfair UK</b></td>
+            <td class="url"><a href="https://www.wayfair.co.uk/" target="_blank" rel="noopener">https://www.wayfair.co.uk/</a></td>
+            <td>直接访问</td><td><span class="badge ok">429 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PX3Vk96I6i">PX3Vk96I6i</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>多地区</td>
+          </tr>
+          <tr data-region="爱尔兰" data-type="direct" data-search="wayfair ireland press hold px3vk96i6i">
+            <td class="num">12</td><td class="region">爱尔兰</td><td><b>Wayfair Ireland</b></td>
+            <td class="url"><a href="https://www.wayfair.ie/" target="_blank" rel="noopener">https://www.wayfair.ie/</a></td>
+            <td>直接访问</td><td><span class="badge ok">429 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PX3Vk96I6i">PX3Vk96I6i</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>多地区</td>
+          </tr>
+          <tr data-region="德国" data-type="direct" data-search="wayfair germany press hold px3vk96i6i">
+            <td class="num">13</td><td class="region">德国</td><td><b>Wayfair Germany</b></td>
+            <td class="url"><a href="https://www.wayfair.de/" target="_blank" rel="noopener">https://www.wayfair.de/</a></td>
+            <td>直接访问</td><td><span class="badge ok">429 · Press &amp; Hold</span></td>
+            <td><span class="appid" data-copy="PX3Vk96I6i">PX3Vk96I6i</span></td>
+            <td>Press &amp; Hold to confirm you are a human (and not a bot)</td><td>多地区</td>
+          </tr>
+          <tr data-region="墨西哥" data-type="direct" data-search="walmart mexico verifica tu identidad pxaflyiz9n">
+            <td class="num">14</td><td class="region">墨西哥</td><td><b>Walmart Mexico</b></td>
+            <td class="url"><a href="https://www.walmart.com.mx/" target="_blank" rel="noopener">https://www.walmart.com.mx/</a></td>
+            <td>直接访问</td><td><span class="badge ok">200 · Verifica tu identidad</span></td>
+            <td><span class="appid" data-copy="PXAFlYiz9n">PXAFlYiz9n</span></td>
+            <td>Mantén presionado el botón para confirmar que no eres un robot</td><td>西班牙语，多语言</td>
+          </tr>
+          <tr data-region="美国" data-type="trigger" data-search="walmart 首页 触发 pxu6b0qd2s">
+            <td class="num">15</td><td class="region">美国</td><td><b>Walmart 首页</b></td>
+            <td class="url"><a href="https://www.walmart.com/" target="_blank" rel="noopener">https://www.walmart.com/</a></td>
+            <td>首页</td><td><span class="badge trigger">200 正常页 + PX 脚本</span></td>
+            <td><span class="appid" data-copy="PXu6b0qd2S">PXu6b0qd2S</span></td>
+            <td>搜索/加购更容易触发</td><td>需触发</td>
+          </tr>
+          <tr data-region="加拿大" data-type="trigger" data-search="walmart canada 首页 触发 pxnp9b16cq">
+            <td class="num">16</td><td class="region">加拿大</td><td><b>Walmart Canada 首页</b></td>
+            <td class="url"><a href="https://www.walmart.ca/" target="_blank" rel="noopener">https://www.walmart.ca/</a></td>
+            <td>首页</td><td><span class="badge trigger">200 正常页 + PX 脚本</span></td>
+            <td><span class="appid" data-copy="PXnp9B16Cq">PXnp9B16Cq</span></td>
+            <td>搜索页触发</td><td>需触发</td>
+          </tr>
+          <tr data-region="美国" data-type="trigger" data-search="target 触发 429">
+            <td class="num">17</td><td class="region">美国</td><td><b>Target</b></td>
+            <td class="url"><a href="https://www.target.com/" target="_blank" rel="noopener">https://www.target.com/</a></td>
+            <td>首页/搜索</td><td><span class="badge warn">首页 PX 脚本；搜索 429</span></td>
+            <td><span class="appid" data-copy="动态">动态</span></td>
+            <td>需换 IP/UA 复测</td><td>需触发</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>推荐测试顺序</h2>
+    <div class="cards">
+      <div class="card"><h3>1. HUMAN 官方站</h3><p><code>humansecurity.com</code> — 官方站，最适合做基线。</p></div>
+      <div class="card"><h3>2. Zillow / Trulia</h3><p>美国站，直接 403 Press &amp; Hold，稳定。</p></div>
+      <div class="card"><h3>3. Walmart 搜索</h3><p>美国/加拿大/墨西哥，200 返回明确按压文案，适合多语言。</p></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>测试用例建议</h2>
+    <div class="cards">
+      <div class="card"><h3>客户端</h3><p>桌面 Chrome、移动 Safari UA、无头 Chrome、Playwright/Puppeteer。</p></div>
+      <div class="card"><h3>网络</h3><p>住宅 IP、机房 IP、不同国家/地区 IP、同一 IP 连续请求。</p></div>
+      <div class="card"><h3>状态</h3><p>首次访问、带 <code>_px3</code>/<code>_pxhd</code> cookie 二次访问、清 cookie 后重试。</p></div>
+      <div class="card"><h3>按住行为</h3><p>按住 1s / 3s / 5s / 10s；提前松开；按住不动；鼠标微抖；触摸 vs 鼠标。</p></div>
+      <div class="card"><h3>失败重试</h3><p>连续失败 3 次；换 IP；换 UA；换 appId 对应站点。</p></div>
+      <div class="card"><h3>验证</h3><p>返回 cookie 后用同一 IP/UA 回放；看 200/403；看 <code>x-px-authorization</code>（移动端）。</p></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2>抓包参数</h2>
+    <div class="cards">
+      <div class="card"><h3>appId</h3><p>页面 <code>window._pxAppId</code>，例如 <code>PXHYx10rg3</code>。</p></div>
+      <div class="card"><h3>uuid / vid</h3><p>页面 <code>window._pxUuid</code>、<code>window._pxVid</code>；vid 为空时传空字符串。</p></div>
+      <div class="card"><h3>pageURL / UA</h3><p>触发挑战的页面 URL；UA 必须与请求站点时一致。</p></div>
+      <div class="card"><h3>proxy</h3><p>与回放时同一出口 IP；轮换代理需 sticky。</p></div>
+      <div class="card"><h3>cookies</h3><p>目标站返回的 <code>_px3</code> / <code>_pxhd</code> / <code>_pxvid</code> / <code>pxcts</code>。</p></div>
+      <div class="card"><h3>回放验证</h3><p>拿到 cookie 后用同一 IP/UA 回站点验证一次，不要反复打生产站。</p></div>
+    </div>
+  </div>
+
+  <div class="section" id="tutorial">
+    <h2>详细触发教程</h2>
+    <div class="tutorial">
+      <div class="step">
+        <h3>1. 准备</h3>
+        <ul>
+          <li>浏览器：Chrome 无痕窗口 / Playwright / Puppeteer；抓包用 DevTools → Network。</li>
+          <li>代理：固定出口 IP，记录国家/城市；轮换代理需 sticky。</li>
+          <li>频率：每个用例 1–2 次，间隔 10–30 秒，不要高并发。</li>
+          <li>记录：站点、URL、appId、uuid、vid、UA、proxy、结果、cookies。</li>
+        </ul>
+      </div>
+
+      <div class="step">
+        <h3>2. 浏览器手动触发</h3>
+        <ol>
+          <li>打开无痕窗口，访问目标 URL。</li>
+          <li>若直接通过：清 cookie / 换 UA / 换 IP / 访问搜索页（Walmart）/ 刷新 1–2 次。</li>
+          <li>出现 “Press &amp; Hold” 后，打开 DevTools → Network，过滤 <code>captcha</code>、<code>px</code>、<code>xhr</code>。</li>
+          <li>Console 执行下面 5 行，记录 appId / uuid / vid / pageURL / UA。</li>
+          <li>按住按钮 3–5 秒；成功后看 <code>document.cookie</code> 里的 <code>_px3</code>、<code>_pxhd</code>、<code>_pxvid</code>、<code>pxcts</code>。</li>
+        </ol>
+        <pre><code>window._pxAppId
+window._pxUuid
+window._pxVid
+location.href
+navigator.userAgent</code></pre>
+      </div>
+
+      <div class="step full">
+        <h3>3. curl / 无头浏览器强制触发</h3>
+        <p>用桌面 UA 直接请求，看到 403/429 且页面含 <code>Press &amp; Hold</code> 或 <code>px-captcha</code> 就是触发成功；200 正常页说明没触发，换 IP/UA/清 cookie/访问搜索页。</p>
+        <pre><code>UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+curl -s -L -A "$UA" "https://www.zillow.com/" -o zillow.html
+grep -oE "window\._pxAppId = '[^']+'|window\._pxUuid = '[^']+'|Press &amp; Hold|px-captcha" zillow.html</code></pre>
+        <p>Playwright/Puppeteer 同理：设置桌面 UA、清 cookie、访问 URL，等待 <code>#px-captcha</code> 或 <code>Press &amp; Hold</code> 出现；不要用真实账号登录。</p>
+      </div>
+
+      <div class="step full">
+        <h3>4. 各站点触发动作</h3>
+        <table class="mini-table">
+          <thead><tr><th>站点</th><th>触发动作</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>HUMAN 官方站</td><td>直接访问</td><td>若直接通过，换无头/清 cookie/换 IP</td></tr>
+            <tr><td>Zillow / Trulia / TheRealReal / Priceline / Wayfair</td><td>直接访问</td><td>若直接通过，清 cookie/换 UA/换 IP</td></tr>
+            <tr><td>Walmart 美国</td><td><code>/search?q=test</code></td><td>首页正常时用搜索页触发</td></tr>
+            <tr><td>Walmart 加拿大</td><td><code>/en/search?q=test</code></td><td>英文/法文，文案 “press and hold”</td></tr>
+            <tr><td>Walmart 墨西哥</td><td>首页</td><td>西班牙语 “Mantén presionado”</td></tr>
+            <tr><td>Wayfair 各国</td><td>直接访问</td><td>同一 appId <code>PX3Vk96I6i</code></td></tr>
+            <tr><td>Target</td><td>首页/搜索</td><td>实测 429，需换 IP/UA 复测</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="step">
+        <h3>5. 抓包字段</h3>
+        <ul>
+          <li><code>_pxAppId</code> → appId</li>
+          <li><code>_pxUuid</code> → uuid</li>
+          <li><code>_pxVid</code> → vid（为空传空字符串）</li>
+          <li><code>pxCaptchaSrc</code> → captcha.js URL</li>
+          <li><code>_pxHostUrl</code> → xhr host</li>
+          <li>cookies：<code>_px3</code> / <code>_pxhd</code> / <code>_pxvid</code> / <code>pxcts</code></li>
+          <li>移动端：<code>x-px-authorization</code></li>
+        </ul>
+      </div>
+
+      <div class="step">
+        <h3>6. 测试 solver</h3>
+        <ol>
+          <li>从 block page 抓 appId / uuid / vid / pageURL / UA / proxy。</li>
+          <li>调 solver 的 createTask → getTaskResult。</li>
+          <li>拿到 cookie 后，用同一 IP/UA 回放目标 URL。</li>
+          <li>检查 200/403，记录耗时、成功率、失败原因。</li>
+          <li>不要反复打生产站；用保存的 challenge 参数做回归。</li>
+        </ol>
+      </div>
+
+      <div class="step full">
+        <h3>7. 常见问题</h3>
+        <ul>
+          <li><b>打开直接通过？</b> 换无头浏览器、清 cookie、换 IP、换 UA，或访问搜索页。</li>
+          <li><b>403/429？</b> 正常，说明已触发 Press &amp; Hold；记录状态码和页面文案。</li>
+          <li><b>没有 <code>_pxVid</code>？</b> 传空字符串即可。</li>
+          <li><b>appId 变了？</b> 站点改版，重新抓包。</li>
+          <li><b>按住失败？</b> 检查 UA/IP/时间；重试 1–2 次，不要连续刷。</li>
+          <li><b>页面空白/脚本报错？</b> 检查 adblock/代理拦截，换网络。</li>
+        </ul>
+      </div>
+
+      <div class="step full">
+        <h3>8. 合规与频率</h3>
+        <p>这些是生产站，只适合低频内部 QA：每个用例 1–2 次，间隔 10–30 秒，别高并发压测。商用压测建议用 HUMAN 官方 demo/沙箱，或自建 PX 测试页；生产站只做抽样回归。</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>注意：</b>这些是生产站，只适合低频内部 QA：每个用例 1–2 次，间隔 10–30 秒，别高并发压测。商用压测建议用 HUMAN 官方 demo/沙箱或自建 PX 测试页。appId 是页面公开变量，站点改版会变，以实际抓包为准。
+  </div>
+
+  <div class="footer">实测日期 2026-12-16 · 数据来源：curl + 桌面 UA 实测页面 · 仅用于内部测试</div>
+</div>
+
+<div class="copy-tip" id="tip">已复制</div>
+<script>
+  const chips = document.querySelectorAll('.chip');
+  const rows = Array.from(document.querySelectorAll('#tbl tbody tr'));
+  const q = document.getElementById('q');
+  let active = 'all';
+
+  function apply(){
+    const term = (q.value || '').trim().toLowerCase();
+    rows.forEach(tr => {
+      const region = tr.dataset.region || '';
+      const type = tr.dataset.type || '';
+      const hay = (tr.dataset.search || '') + ' ' + tr.innerText.toLowerCase();
+      let ok = true;
+      if (active === 'official') ok = region.includes('official');
+      else if (active === 'trigger') ok = type === 'trigger';
+      else if (active !== 'all') ok = region.includes(active);
+      if (ok && term) ok = hay.includes(term);
+      tr.style.display = ok ? '' : 'none';
+    });
+  }
+  chips.forEach(c => c.addEventListener('click', () => {
+    chips.forEach(x => x.classList.remove('active'));
+    c.classList.add('active');
+    active = c.dataset.filter;
+    apply();
+  }));
+  q.addEventListener('input', apply);
+
+  const tip = document.getElementById('tip');
+  let timer;
+  document.querySelectorAll('.appid').forEach(el => {
+    el.addEventListener('click', async () => {
+      const v = el.dataset.copy || el.textContent;
+      try { await navigator.clipboard.writeText(v); } catch(e) {}
+      tip.textContent = '已复制 appId：' + v;
+      tip.classList.add('show');
+      clearTimeout(timer);
+      timer = setTimeout(() => tip.classList.remove('show'), 1400);
+    });
+  });
+</script>
+</body>
+</html>

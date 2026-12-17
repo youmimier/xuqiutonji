@@ -8,7 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { supabase, isSupabaseConfigured } from './supabase';
+import { supabase, isSupabaseConfigured, todayISO } from './supabase';
 import { consumeLocalWrite } from './localWrites';
 import {
   loadDisplayCurrency,
@@ -26,8 +26,13 @@ import {
 import type {
   Category,
   CurrencyCode,
+  Priority,
+  ProductStatus,
   RecordRow,
   SupportLevel,
+  SupportStatus,
+  TechStatus,
+  TypeVote,
   Vendor,
   VendorCapability,
   VendorInput,
@@ -35,6 +40,61 @@ import type {
   VendorTest,
   VendorTestInput,
 } from './types';
+
+export interface CategoryMetaPatch {
+  category?: string;
+  support_status?: SupportStatus;
+  priority?: Priority;
+  tech_status?: TechStatus;
+  product_status?: ProductStatus;
+  description?: string;
+}
+
+export interface DemandInput {
+  name: string;
+  category: string;
+  website: string;
+  description: string;
+  scenario: string;
+  contact: string;
+  screenshot_path: string | null;
+}
+
+function getVoterId(): string {
+  try {
+    const key = 'xuqiu.voter_id';
+    let v = localStorage.getItem(key);
+    if (!v) {
+      v = `v-${crypto.randomUUID()}`;
+      localStorage.setItem(key, v);
+    }
+    return v;
+  } catch {
+    return 'v-anon';
+  }
+}
+
+function normalizeCategory(row: Category): Category {
+  return {
+    ...row,
+    category: row.category || '其他',
+    support_status: row.support_status || 'unsupported',
+    priority: row.priority || 'pending',
+    tech_status: row.tech_status || 'not_evaluated',
+    product_status: row.product_status || 'unplanned',
+    description: row.description || '',
+  };
+}
+
+function normalizeRecord(row: RecordRow): RecordRow {
+  return {
+    ...row,
+    website: row.website || '',
+    scenario: row.scenario || '',
+    contact: row.contact || '',
+    submitter_id: row.submitter_id || '',
+  };
+}
 
 export interface Notice {
   key: string;
@@ -109,6 +169,14 @@ interface DataState {
   ) => Promise<{ error?: string }>;
   deleteVendorTest: (testId: string) => Promise<{ error?: string }>;
   resetBaselineData: () => Promise<void>;
+  // ---- 需求雷达（Captcha Radar）----
+  votes: TypeVote[];
+  voterId: string;
+  toggleVote: (categoryId: string) => Promise<{ error?: string }>;
+  updateCategoryMeta: (id: string, patch: CategoryMetaPatch) => Promise<{ error?: string }>;
+  submitDemand: (
+    input: DemandInput,
+  ) => Promise<{ data?: { category: Category; isNew: boolean }; error?: string }>;
 }
 
 const DataContext = createContext<DataState | null>(null);
@@ -157,6 +225,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [lastSync, setLastSync] = useState<number | null>(null);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [unread, setUnread] = useState(0);
+  const [votes, setVotes] = useState<TypeVote[]>([]);
+  const [voterId] = useState(getVoterId);
 
   const inFlight = useRef(false);
   const pending = useRef(false);
@@ -166,10 +236,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const capabilitiesRef = useRef<VendorCapability[]>([]);
   const testsRef = useRef<VendorTest[]>([]);
   const supplyModeRef = useRef<SupplyMode>('local');
+  const votesRef = useRef<TypeVote[]>([]);
 
   useEffect(() => {
     categoriesRef.current = categories;
   }, [categories]);
+  useEffect(() => {
+    votesRef.current = votes;
+  }, [votes]);
   useEffect(() => {
     vendorsRef.current = vendors;
   }, [vendors]);
@@ -216,7 +290,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     inFlight.current = true;
     try {
-      const [catRes, recRes, vendorRes, capRes, testRes] = await Promise.all([
+      const [catRes, recRes, vendorRes, capRes, testRes, voteRes] = await Promise.all([
         supabase.from('categories').select('*').order('sort_order').order('created_at'),
         supabase.from('records').select('*').order('record_date', { ascending: false }),
         supabase.from('vendors').select('*').order('created_at', { ascending: false }),
@@ -226,13 +300,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
           .select('*')
           .order('test_date', { ascending: false })
           .order('created_at', { ascending: false }),
+        supabase.from('type_votes').select('*'),
       ]);
 
       if (catRes.error) throw catRes.error;
       if (recRes.error) throw recRes.error;
-      const loadedCategories = (catRes.data ?? []) as Category[];
+      const loadedCategories = ((catRes.data ?? []) as Category[]).map(normalizeCategory);
       setCategories(loadedCategories);
-      setRecords((recRes.data ?? []) as RecordRow[]);
+      setRecords(((recRes.data ?? []) as RecordRow[]).map(normalizeRecord));
+      // 投票表可能尚未迁移（radar-migration.sql 未执行），缺失时按空处理
+      setVotes(voteRes.error ? [] : ((voteRes.data ?? []) as TypeVote[]));
       setError(null);
 
       // 供应链表检测：若云端尚未建表，自动无缝启用内置行业情报库（零配置直接可用）
@@ -623,6 +700,93 @@ export function DataProvider({ children }: { children: ReactNode }) {
     commitLocalSupply(fresh.vendors, fresh.capabilities, fresh.tests);
   }, [commitLocalSupply]);
 
+  // ---------- 需求雷达（Captcha Radar）----------
+
+  const toggleVote = useCallback(
+    async (categoryId: string): Promise<{ error?: string }> => {
+      const existing = votesRef.current.find(
+        (v) => v.category_id === categoryId && v.voter_id === voterId,
+      );
+      const res = existing
+        ? await supabase.from('type_votes').delete().eq('id', existing.id)
+        : await supabase.from('type_votes').insert({ category_id: categoryId, voter_id: voterId });
+      if (res.error) return { error: res.error.message };
+      void load();
+      return {};
+    },
+    [load, voterId],
+  );
+
+  const updateCategoryMeta = useCallback(
+    async (id: string, patch: CategoryMetaPatch): Promise<{ error?: string }> => {
+      const res = await supabase.from('categories').update(patch).eq('id', id);
+      if (res.error) return { error: res.error.message };
+      void load();
+      return {};
+    },
+    [load],
+  );
+
+  const submitDemand = useCallback(
+    async (
+      input: DemandInput,
+    ): Promise<{ data?: { category: Category; isNew: boolean }; error?: string }> => {
+      const name = input.name.trim();
+      if (!name) return { error: '请填写验证码名称或服务商' };
+
+      let category = categoriesRef.current.find(
+        (c) => !c.is_deleted && c.name.toLowerCase() === name.toLowerCase(),
+      );
+      let isNew = false;
+
+      if (!category) {
+        const maxOrder = categoriesRef.current.reduce((m, c) => Math.max(m, c.sort_order), 0);
+        const res = await supabase
+          .from('categories')
+          .insert({
+            name,
+            category: input.category || '其他',
+            description: input.description.trim(),
+            support_status: 'unsupported',
+            priority: 'pending',
+            tech_status: 'not_evaluated',
+            product_status: 'unplanned',
+            sort_order: maxOrder + 1,
+          })
+          .select()
+          .single();
+        if (res.error) {
+          return {
+            error: res.error.message.includes('duplicate')
+              ? `类型「${name}」已存在`
+              : res.error.message,
+          };
+        }
+        category = normalizeCategory(res.data as Category);
+        isNew = true;
+      }
+
+      const recRes = await supabase.from('records').insert({
+        record_date: todayISO(),
+        customer_account: input.contact.trim(),
+        category_id: category.id,
+        description: input.description.trim(),
+        screenshot_path: input.screenshot_path,
+        result: 'pending',
+        remark: '',
+        website: input.website.trim(),
+        scenario: input.scenario,
+        contact: input.contact.trim(),
+        submitter_id: voterId,
+      });
+      if (recRes.error) return { error: recRes.error.message };
+
+      void load();
+      return { data: { category, isNew } };
+    },
+    [load, voterId],
+  );
+
   useEffect(() => {
     if (!isSupabaseConfigured) {
       setLoading(false);
@@ -645,6 +809,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         scheduleRefresh,
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'vendor_tests' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'type_votes' }, scheduleRefresh)
       .subscribe();
 
     return () => {
@@ -683,6 +848,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       saveVendorTest,
       deleteVendorTest,
       resetBaselineData,
+      votes,
+      voterId,
+      toggleVote,
+      updateCategoryMeta,
+      submitDemand,
     }),
     [
       categories,
@@ -712,6 +882,11 @@ export function DataProvider({ children }: { children: ReactNode }) {
       saveVendorTest,
       deleteVendorTest,
       resetBaselineData,
+      votes,
+      voterId,
+      toggleVote,
+      updateCategoryMeta,
+      submitDemand,
     ],
   );
 
