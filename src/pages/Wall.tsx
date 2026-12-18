@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import Modal from '../components/Modal';
 import Screenshot from '../components/Screenshot';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
 import { buildTypeStats, emptyStats, fmtDateTime } from '../lib/radar';
 import {
   PRODUCT_STATUS_LABEL,
@@ -24,6 +26,7 @@ const FILTERS: { id: 'all' | SupportStatus; label: string }[] = [
 
 export default function Wall() {
   const { categories, records, votes, voterId, toggleVote } = useData();
+  const { taxonomy } = useV3();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | SupportStatus>('all');
   const [sort, setSort] = useState<SortKey>('hot');
@@ -40,14 +43,17 @@ export default function Wall() {
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = active
-      .map((c) => ({ c, s: stats.get(c.id) ?? emptyStats() }))
-      .filter(({ c }) => {
+      .map((c) => ({ c, s: stats.get(c.id) ?? emptyStats(), meta: taxonomy[c.id] }))
+      .filter(({ c, meta }) => {
         if (filter !== 'all' && c.support_status !== filter) return false;
         if (!q) return true;
         return (
           c.name.toLowerCase().includes(q) ||
           c.category.toLowerCase().includes(q) ||
-          c.description.toLowerCase().includes(q)
+          c.description.toLowerCase().includes(q) ||
+          (meta?.en_name ?? '').toLowerCase().includes(q) ||
+          (meta?.risk_provider ?? '').toLowerCase().includes(q) ||
+          (meta?.aliases ?? []).some((a) => a.toLowerCase().includes(q))
         );
       });
     rows.sort((a, b) => {
@@ -56,7 +62,7 @@ export default function Wall() {
       return b.s.mentions - a.s.mentions;
     });
     return rows;
-  }, [active, stats, query, filter, sort]);
+  }, [active, stats, taxonomy, query, filter, sort]);
 
   const detailStats = detail ? stats.get(detail.id) ?? emptyStats() : null;
   const detailSubs = useMemo(() => {
@@ -84,8 +90,8 @@ export default function Wall() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <input
-            className="input w-56"
-            placeholder="搜索验证类型…"
+            className="input w-64"
+            placeholder="搜索验证类型、别名或风控厂商…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -118,14 +124,21 @@ export default function Wall() {
         <div className="card py-20 text-center text-sm text-slate-400">没有找到匹配的验证类型</div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {list.map(({ c, s }) => {
+          {list.map(({ c, s, meta }) => {
             const voted = myVotes.has(c.id);
             return (
               <div key={c.id} className="card flex flex-col p-5 transition hover:-translate-y-0.5 hover:shadow-md">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="truncate text-base font-semibold text-slate-900">{c.name}</h3>
-                    <div className="mt-0.5 text-xs text-slate-400">{c.category}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-400">
+                      <span>{c.category}</span>
+                      {meta?.risk_provider && (
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          {meta.risk_provider}
+                        </span>
+                      )}
+                    </div>
                   </div>
                   <span
                     className={`inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${SUPPORT_STATUS_STYLE[c.support_status]}`}
@@ -230,8 +243,24 @@ export default function Wall() {
                   );
                 })}
               </div>
-              <div className="mt-2 text-xs text-slate-400">
-                技术评估：{TECH_STATUS_LABEL[detail.tech_status]} · 收集需求不等于承诺支持
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                <span>技术评估：{TECH_STATUS_LABEL[detail.tech_status]} · 收集需求不等于承诺支持</span>
+                <div className="flex items-center gap-3">
+                  <Link
+                    to={`/sourcing?category=${detail.id}`}
+                    onClick={() => setDetail(null)}
+                    className="font-medium text-brand-600 hover:underline"
+                  >
+                    查看上游匹配 →
+                  </Link>
+                  <Link
+                    to="/roadmap"
+                    onClick={() => setDetail(null)}
+                    className="font-medium text-slate-600 hover:text-slate-900 hover:underline"
+                  >
+                    路线图决策 →
+                  </Link>
+                </div>
               </div>
             </div>
 

@@ -2,6 +2,8 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { uploadScreenshot } from '../lib/supabase';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
+import { findSimilarRecords, suggestCandidateCategories } from '../lib/aiAssist';
 import { buildTypeStats } from '../lib/radar';
 import {
   SCENARIOS,
@@ -20,6 +22,7 @@ interface Result {
 
 export default function Submit() {
   const { categories, records, votes, submitDemand } = useData();
+  const { taxonomy, findSimilarCategories } = useV3();
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [website, setWebsite] = useState('');
@@ -39,8 +42,45 @@ export default function Submit() {
   const matched = useMemo(() => {
     const q = name.trim().toLowerCase();
     if (!q) return null;
-    return active.find((c) => c.name.toLowerCase() === q) ?? null;
-  }, [name, active]);
+    const direct = active.find((c) => c.name.toLowerCase() === q);
+    if (direct) return direct;
+    // 命中别名或英文名时也视为已归类标准类型
+    for (const c of active) {
+      const meta = taxonomy[c.id];
+      if (!meta) continue;
+      if (meta.en_name && meta.en_name.toLowerCase() === q) return c;
+      if (meta.aliases.some((a) => a.toLowerCase() === q)) return c;
+    }
+    return null;
+  }, [name, active, taxonomy]);
+
+  const similarCats = useMemo(
+    () => (matched ? [] : findSimilarCategories(name)),
+    [name, matched, findSimilarCategories],
+  );
+
+  const aiHints = useMemo(
+    () =>
+      suggestCandidateCategories(
+        `${name} ${website} ${description}`,
+        categories,
+        taxonomy,
+      ).filter((h) => h.category.id !== matched?.id),
+    [name, website, description, categories, taxonomy, matched],
+  );
+
+  const similarRecords = useMemo(
+    () =>
+      findSimilarRecords(
+        {
+          customer_account: contact,
+          website,
+          category_id: matched?.id ?? '',
+        },
+        records,
+      ),
+    [contact, website, matched, records],
+  );
 
   const hot = useMemo(
     () =>
@@ -81,7 +121,7 @@ export default function Submit() {
       if (file) screenshotPath = await uploadScreenshot(file);
 
       const res = await submitDemand({
-        name: n,
+        name: matched ? matched.name : n,
         category: matched?.category ?? category,
         website,
         description,
@@ -116,16 +156,21 @@ export default function Submit() {
 
   return (
     <div className="mx-auto max-w-5xl">
-      <div className="mb-8 text-center">
-        <div className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-brand-600">
-          Captcha Radar · 需求雷达
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-400">
+            02 需求中心 · 内部快捷入口
+          </div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            内部需求快速登记
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            客服、商务与运营约 1 分钟完成登记；自动匹配类型别名、特征指纹与历史相似需求，避免重复建类。
+          </p>
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-          告诉我们你遇到的验证类型
-        </h1>
-        <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-500">
-          帮助我们规划后续产品更新。提交只需 1 分钟，遇到过的验证服务都可以告诉我们。
-        </p>
+        <Link to="/discover" className="btn-ghost text-xs">
+          发现全新未知类型？前往发现中心 →
+        </Link>
       </div>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_320px]">
@@ -157,10 +202,13 @@ export default function Submit() {
               </p>
               <div className="mt-6 flex flex-wrap justify-center gap-2">
                 <Link to="/wall" className="btn-primary">
-                  查看需求墙
+                  查看内部需求池
+                </Link>
+                <Link to="/records" className="btn-ghost">
+                  查看需求记录
                 </Link>
                 <button type="button" className="btn-ghost" onClick={() => setResult(null)}>
-                  再提交一个
+                  再登记一条
                 </button>
               </div>
             </div>
@@ -190,7 +238,24 @@ export default function Submit() {
                       <circle cx="8" cy="8" r="6" />
                       <path d="M8 5v3.5M8 11h.01" strokeLinecap="round" />
                     </svg>
-                    已存在该类型，提交后将合并到「{matched.name}」（当前 {stats.get(matched.id)?.mentions ?? 0} 次提及）
+                    已匹配标准类型「{matched.name}」，提交后自动归并计数（当前 {stats.get(matched.id)?.mentions ?? 0} 次提及）
+                  </div>
+                )}
+                {!matched && similarCats.length > 0 && (
+                  <div className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/20">
+                    <div className="font-medium">检测到库内相似类型（点击可直接归并，避免重复建类）：</div>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {similarCats.map((hit) => (
+                        <button
+                          key={hit.category.id}
+                          type="button"
+                          onClick={() => setName(hit.category.name)}
+                          className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-amber-900 ring-1 ring-amber-300 hover:bg-amber-100"
+                        >
+                          采用「{hit.category.name}」（{hit.reason}）
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -306,6 +371,44 @@ export default function Submit() {
                 />
               </div>
 
+              {aiHints.length > 0 && (
+                <div className="rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-700 ring-1 ring-slate-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900">
+                      候选类型推荐（{aiHints[0].statusLabel}）
+                    </span>
+                    <span className="text-[11px] text-slate-400">基于关键词/请求头特征，请人工确认</span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {aiHints.map((h) => (
+                      <button
+                        key={h.category.id}
+                        type="button"
+                        onClick={() => setName(h.category.name)}
+                        className="rounded-md bg-white px-2.5 py-1 text-[11px] font-medium text-slate-800 ring-1 ring-slate-200 hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+                      >
+                        采纳「{h.category.name}」· {h.matchedSignals[0]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {similarRecords.length > 0 && (
+                <div className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/20">
+                  <div className="font-semibold">
+                    提醒：已存在 {similarRecords.length} 条相似需求记录（如属同一客户重复工单，建议去「需求记录」核对或合并）：
+                  </div>
+                  <ul className="mt-1 space-y-0.5 text-[11px]">
+                    {similarRecords.slice(0, 3).map(({ record, reason }) => (
+                      <li key={record.id}>
+                        • {record.record_date} · {record.website || record.customer_account || '未填网站'}（{reason}）
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
               {error && (
                 <div className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700 ring-1 ring-rose-600/20">
                   {error}
@@ -357,10 +460,14 @@ export default function Submit() {
             )}
           </div>
 
-          <div className="rounded-xl bg-slate-900 p-5 text-white">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-white/50">为什么提交</div>
-            <p className="mt-2 text-sm leading-relaxed text-white/85">
-              每一条提交都会计入对应验证类型的「提及次数」和「独立客户数」，成为我们决定下一步支持什么的重要依据。
+          <div className="card p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">统计口径说明</div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              每一条登记都会分别计入「需求记录数」和「独立客户数」，并联动「供需匹配选型」与「产品决策路线图」评分。若遇到市场上全新出现的验证码，建议同步登记至
+              <Link to="/discover" className="mx-1 font-medium text-brand-600 hover:underline">
+                新类型发现中心
+              </Link>
+              。
             </p>
           </div>
         </aside>

@@ -300,7 +300,7 @@ export default function Discover() {
           </select>
         </div>
 
-        {selectedIds.size > 0 && (
+        {selectedIds.size > 0 && permissions.canAuditDiscoveries && (
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-slate-500">已选 {selectedIds.size} 条：</span>
             <button
@@ -449,22 +449,30 @@ export default function Discover() {
                         )}
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
-                        <select
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset outline-none ${DISCOVERY_STATUS_STYLE[item.status]}`}
-                          value={item.status}
-                          onChange={(e) =>
-                            updateDiscovery(item.id, { status: e.target.value as DiscoveryStatus })
-                          }
-                        >
-                          {(Object.keys(DISCOVERY_STATUS_LABEL) as DiscoveryStatus[]).map((s) => (
-                            <option key={s} value={s}>
-                              {DISCOVERY_STATUS_LABEL[s]}
-                            </option>
-                          ))}
-                        </select>
+                        {permissions.canAuditDiscoveries ? (
+                          <select
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset outline-none ${DISCOVERY_STATUS_STYLE[item.status]}`}
+                            value={item.status}
+                            onChange={(e) =>
+                              updateDiscovery(item.id, { status: e.target.value as DiscoveryStatus })
+                            }
+                          >
+                            {(Object.keys(DISCOVERY_STATUS_LABEL) as DiscoveryStatus[]).map((s) => (
+                              <option key={s} value={s}>
+                                {DISCOVERY_STATUS_LABEL[s]}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${DISCOVERY_STATUS_STYLE[item.status]}`}
+                          >
+                            {DISCOVERY_STATUS_LABEL[item.status]}
+                          </span>
+                        )}
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        {item.status !== 'cataloged' && (
+                        {item.status !== 'cataloged' && permissions.canAuditDiscoveries ? (
                           <button
                             type="button"
                             disabled={busyId === item.id}
@@ -473,7 +481,9 @@ export default function Discover() {
                           >
                             {busyId === item.id ? '入库中…' : '转入正式类型库'}
                           </button>
-                        )}
+                        ) : item.status !== 'cataloged' ? (
+                          <span className="text-[11px] text-slate-400">待运营审核</span>
+                        ) : null}
                       </td>
                     </tr>
                   );

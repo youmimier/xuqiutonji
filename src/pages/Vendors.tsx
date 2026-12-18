@@ -6,6 +6,7 @@ import TestLogModal from '../components/TestLogModal';
 import VendorDetailModal from '../components/VendorDetailModal';
 import VendorFormModal from '../components/VendorFormModal';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
 import {
   buildVendorInsights,
   convertPrice,
@@ -38,6 +39,7 @@ export default function Vendors() {
     setVendorArchived,
     resetBaselineData,
   } = useData();
+  const { permissions } = useV3();
 
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | VendorStatus>('');
@@ -156,29 +158,35 @@ export default function Vendors() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <CurrencyBar />
-          {supplyMode === 'local' && (
+          {supplyMode === 'local' && permissions.canEditSupplyPricing && (
             <button
               type="button"
               className="btn-ghost text-xs"
               onClick={() => void resetBaselineData()}
-              title="恢复默认 7 家主流平台基线情报"
+              title="恢复默认 16 家已核验平台基线情报"
             >
               重置默认情报
             </button>
           )}
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-          >
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M8 3v10M3 8h10" strokeLinecap="round" />
-            </svg>
-            新增上游平台
-          </button>
+          {permissions.canEditSupplyPricing ? (
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            >
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M8 3v10M3 8h10" strokeLinecap="round" />
+              </svg>
+              新增上游平台
+            </button>
+          ) : (
+            <span className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs text-slate-500">
+              当前角色为只读视角（仅管理员/供应链调研可编辑平台与报价）
+            </span>
+          )}
         </div>
       </div>
 
@@ -503,13 +511,15 @@ export default function Vendors() {
                         查看详情与关联需求 →
                       </button>
                       <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setCapVendor(vendor)}
-                          className="rounded px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
-                        >
-                          能力与报价
-                        </button>
+                        {permissions.canEditSupplyPricing && (
+                          <button
+                            type="button"
+                            onClick={() => setCapVendor(vendor)}
+                            className="rounded px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
+                          >
+                            能力与报价
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => setTestVendorId(vendor.id)}
@@ -517,23 +527,27 @@ export default function Vendors() {
                         >
                           录实测
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditing(vendor);
-                            setFormOpen(true);
-                          }}
-                          className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
-                        >
-                          编辑
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setArchiving(vendor)}
-                          className="rounded px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
-                        >
-                          归档
-                        </button>
+                        {permissions.canEditSupplyPricing && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditing(vendor);
+                                setFormOpen(true);
+                              }}
+                              className="rounded px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100"
+                            >
+                              编辑
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setArchiving(vendor)}
+                              className="rounded px-2 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                            >
+                              归档
+                            </button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </article>
@@ -563,14 +577,16 @@ export default function Vendors() {
                           {VENDOR_STATUS_LABEL[v.status]}
                         </span>
                       </span>
-                      <button
-                        type="button"
-                        className="rounded px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
-                        onClick={() => void restoreVendor(v)}
-                        disabled={busy}
-                      >
-                        恢复启用
-                      </button>
+                      {permissions.canEditSupplyPricing && (
+                        <button
+                          type="button"
+                          className="rounded px-2 py-1 text-xs font-medium text-brand-600 hover:bg-brand-50"
+                          onClick={() => void restoreVendor(v)}
+                          disabled={busy}
+                        >
+                          恢复启用
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -30,7 +30,7 @@ const ALL_STATUSES: RoadmapStatus[] = [...ROADMAP_ACTIVE_FLOW, ...ROADMAP_CLOSED
 
 export default function Roadmap() {
   const { categories, records, votes, vendors, capabilities, displayCurrency, usdToCny } = useData();
-  const { roadmap, decisions, audits, upsertRoadmapItem, transitionRoadmapStatus } = useV3();
+  const { roadmap, decisions, audits, permissions, upsertRoadmapItem, transitionRoadmapStatus } = useV3();
 
   const [view, setView] = useState<ViewTab>('board');
   const [statusFilter, setStatusFilter] = useState<'' | RoadmapStatus>('');
@@ -331,8 +331,14 @@ export default function Roadmap() {
                       </td>
                       <td className="whitespace-nowrap px-3 py-3">
                         <select
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset outline-none ${ROADMAP_STATUS_STYLE[status]}`}
+                          disabled={!permissions.canEditRoadmap}
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset outline-none disabled:cursor-not-allowed disabled:opacity-80 ${ROADMAP_STATUS_STYLE[status]}`}
                           value={status}
+                          title={
+                            permissions.canEditRoadmap
+                              ? '切换路线图状态'
+                              : '当前角色为只读视角，仅管理员/管理层/产品经理/技术研发可调整'
+                          }
                           onChange={(e) =>
                             transitionRoadmapStatus(
                               cat.id,
@@ -371,13 +377,17 @@ export default function Roadmap() {
                         </div>
                       </td>
                       <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => openEditor(cat.id)}
-                          className="rounded px-2.5 py-1 font-medium text-brand-600 hover:bg-brand-50"
-                        >
-                          评估 / 决策
-                        </button>
+                        {permissions.canEditRoadmap ? (
+                          <button
+                            type="button"
+                            onClick={() => openEditor(cat.id)}
+                            className="rounded px-2.5 py-1 font-medium text-brand-600 hover:bg-brand-50"
+                          >
+                            评估 / 决策
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-400">只读</span>
+                        )}
                       </td>
                     </tr>
                   ))}

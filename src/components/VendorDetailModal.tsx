@@ -3,6 +3,7 @@ import Modal from './Modal';
 import { todayISO } from '../lib/supabase';
 import { useData } from '../lib/store';
 import { useV3 } from '../lib/v3Store';
+import { maskCustomerAccount } from '../lib/rbac';
 import {
   EVIDENCE_SOURCE_LABEL,
   EVIDENCE_VERDICT_LABEL,
@@ -73,7 +74,7 @@ export default function VendorDetailModal({
   onAddTest: () => void;
 }) {
   const { categories, records, tests, displayCurrency, usdToCny, updateVendorStatus } = useData();
-  const { evidences, addEvidence, deleteEvidence } = useV3();
+  const { evidences, permissions, addEvidence, deleteEvidence } = useV3();
   const [tab, setTab] = useState<Tab>('overview');
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [addingEv, setAddingEv] = useState(false);
@@ -164,12 +165,16 @@ export default function VendorDetailModal({
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-ghost text-xs" onClick={onEdit}>
-              编辑基础档案
-            </button>
-            <button type="button" className="btn-ghost text-xs" onClick={onConfigCapabilities}>
-              维护能力与报价
-            </button>
+            {permissions.canEditSupplyPricing && (
+              <>
+                <button type="button" className="btn-ghost text-xs" onClick={onEdit}>
+                  编辑基础档案
+                </button>
+                <button type="button" className="btn-ghost text-xs" onClick={onConfigCapabilities}>
+                  维护能力与报价
+                </button>
+              </>
+            )}
             <button type="button" className="btn-ghost text-xs" onClick={onAddTest}>
               + 录入实测
             </button>
@@ -188,8 +193,8 @@ export default function VendorDetailModal({
               <div className="text-xs text-slate-500">当前引入状态</div>
               <div className="mt-1.5 flex items-center gap-2">
                 <select
-                  className="input max-w-[160px] py-1.5 text-xs font-medium"
-                  disabled={updatingStatus}
+                  className="input max-w-[160px] py-1.5 text-xs font-medium disabled:bg-slate-100"
+                  disabled={updatingStatus || !permissions.canEditSupplyPricing}
                   value={vendor.status}
                   onChange={(e) => void changeStatus(e.target.value as VendorStatus)}
                 >
@@ -668,7 +673,9 @@ export default function VendorDetailModal({
                     <tr key={r.id}>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-500">{r.record_date}</td>
                       <td className="whitespace-nowrap px-3 py-2 font-medium text-slate-800">
-                        {r.customer_account || '无账号'}
+                        {permissions.canViewCustomerPrivacy
+                          ? r.customer_account || '无账号'
+                          : maskCustomerAccount(r.customer_account)}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-slate-700">
                         {categoryName.get(r.category_id) ?? '未知'}
