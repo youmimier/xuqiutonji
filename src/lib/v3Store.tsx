@@ -54,6 +54,101 @@ interface V3Persisted {
   audits: AuditLog[];
   mergedArchives: MergedRecordArchive[];
   seededEvidenceVersion: number;
+  seededRoadmapVersion: number;
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUuid(v?: string | null): v is string {
+  return Boolean(v && UUID_RE.test(v));
+}
+
+const INITIAL_VERIFIED_ROADMAP_RULES: Array<{
+  match: string[];
+  status: RoadmapStatus;
+  priority: 'p0' | 'p1' | 'p2' | 'pending';
+  solution_approach: string;
+  tech_assessment: string;
+  decision_reason: string;
+}> = [
+  {
+    match: ['滑块'],
+    status: 'tech_verify',
+    priority: 'p0',
+    solution_approach: 'Token 主力 CapMonster ($1.20/1k) + 2Captcha/Anti-Captcha 备切；自驱浏览器降本可选云码 (¥8–10/1k)',
+    tech_assessment: '官方已明确覆盖 GeeTest/易盾/腾讯/DataDome；各家未公开真实 P95，需内部 20 次冒烟压测核验',
+    decision_reason: '高频 P0 需求，文档核验已过关，进入技术实测阶段',
+  },
+  {
+    match: ['图标'],
+    status: 'tech_verify',
+    priority: 'p0',
+    solution_approach: 'CapMonster / CapSolver GeeTest 图标点选主力 + 云码/图鉴坐标降本',
+    tech_assessment: 'CapSolver 覆盖 GeeTest 图标点选但缺易盾/腾讯；需按风控厂商分流实测',
+    decision_reason: 'P0 需求，待完成极验与易盾两路实测对比后定型',
+  },
+  {
+    match: ['文字'],
+    status: 'tech_verify',
+    priority: 'p0',
+    solution_approach: 'CapMonster 易盾文字点选 / 2Captcha Coordinates / 超级鹰与云码坐标降本',
+    tech_assessment: 'CapSolver 缺少完整中文文字点选；YesCaptcha 无 P0 接口',
+    decision_reason: 'P0 需求，须在三家主力与国内坐标路线间完成压测选型',
+  },
+  {
+    match: ['长按'],
+    status: 'evaluating',
+    priority: 'p1',
+    solution_approach: 'EzCaptcha PerimeterX Press&Hold ($2.0/1k) + 6 家专项渠道候选',
+    tech_assessment: '2Captcha 价格接口虽列 $2.99 但官方页明确不可用，不能采信；EzCaptcha 为唯一新核验通用报价',
+    decision_reason: '待结合实际业务量评估是否先接入 EzCaptcha 跑小流量测试',
+  },
+  {
+    match: ['反爬', 'waf'],
+    status: 'deferred',
+    priority: 'p2',
+    solution_approach: 'Imperva x-d-token 上游现成方案（需 HTTP/SOCKS5 代理实测验证越南航空）',
+    tech_assessment: '工单 i77 评估：上游成本约 11 点、售 25 点，未实测，大概率需代理且通过率不确定',
+    decision_reason: '近两月约 890 单中仅客户 56177 提及，暂先不做；待测试代理到位或需求增加再复评',
+  },
+  {
+    match: ['二维码'],
+    status: 'evaluating',
+    priority: 'p2',
+    solution_approach: 'Anti-Captcha reCAPTCHA QR 原生人工支持（约 50% worker 初始可解）',
+    tech_assessment: '仅 Anti-Captcha 有官方文档确认原生支持，需实测响应耗时与通过率',
+    decision_reason: '小众长尾需求，待评估投入产出比后再定排期',
+  },
+];
+
+function hydrateInitialRoadmap(categories: Category[]): RoadmapItem[] {
+  const now = `${VERIFIED_AUDIT_DATE}T12:00:00Z`;
+  const out: RoadmapItem[] = [];
+  for (const c of categories) {
+    if (c.is_deleted) continue;
+    const lower = c.name.toLowerCase();
+    const hit = INITIAL_VERIFIED_ROADMAP_RULES.find((r) => r.match.some((k) => lower.includes(k)));
+    if (!hit) continue;
+    out.push({
+      id: `rm-init-${c.id}`,
+      category_id: c.id,
+      status: hit.status,
+      priority: hit.priority,
+      commercial_score: null,
+      feasibility_score: null,
+      tech_assessment: hit.tech_assessment,
+      solution_approach: hit.solution_approach,
+      owner: '',
+      target_version: '',
+      eta_date: null,
+      launched_version: '',
+      launched_at: null,
+      decision_maker: '2026-12-16 调研基线',
+      decision_reason: hit.decision_reason,
+      created_at: now,
+      updated_at: now,
+    });
+  }
+  return out;
 }
 
 const DEFAULT_TAXONOMY_RULES: Array<{
@@ -230,6 +325,7 @@ function loadPersisted(): V3Persisted {
         audits: Array.isArray(p.audits) ? p.audits : [],
         mergedArchives: Array.isArray(p.mergedArchives) ? p.mergedArchives : [],
         seededEvidenceVersion: typeof p.seededEvidenceVersion === 'number' ? p.seededEvidenceVersion : 0,
+        seededRoadmapVersion: typeof p.seededRoadmapVersion === 'number' ? p.seededRoadmapVersion : 0,
       };
     }
   } catch {
@@ -244,6 +340,7 @@ function loadPersisted(): V3Persisted {
     audits: [],
     mergedArchives: [],
     seededEvidenceVersion: 0,
+    seededRoadmapVersion: 0,
   };
 }
 
@@ -318,6 +415,7 @@ export function computePriorityScore(
 }
 
 interface V3ContextValue {
+  v3Mode: 'cloud' | 'local';
   role: UserRole;
   setRole: (role: UserRole) => void;
   permissions: RolePermissions;
@@ -363,6 +461,7 @@ const V3Context = createContext<V3ContextValue | null>(null);
 export function V3Provider({ children }: { children: ReactNode }) {
   const { categories, vendors, capabilities, refresh, pushNotice } = useData();
   const [state, setState] = useState<V3Persisted>(() => loadPersisted());
+  const [v3Mode, setV3Mode] = useState<'cloud' | 'local'>('local');
   const [role, setRoleState] = useState<UserRole>(() => loadActiveRole());
 
   const setRole = useCallback((next: UserRole) => {
@@ -372,7 +471,141 @@ export function V3Provider({ children }: { children: ReactNode }) {
 
   const permissions = useMemo(() => ROLE_PERMISSIONS[role], [role]);
 
-  // 自动补齐默认分类别名/风控厂商映射 + 官方核验初始证据（只执行一次，不覆盖用户后续修改）
+  // 自动探测 Supabase 3.0 表是否已建好；已建则切换多人云端实时同步，未建则无感走本地存储
+  const fetchCloudV3 = useCallback(async () => {
+    const probe = await supabase.from('roadmap_items').select('id').limit(1);
+    if (probe.error) {
+      setV3Mode('local');
+      return false;
+    }
+    setV3Mode('cloud');
+    const [discRes, aliasRes, evRes, rmRes, decRes, audRes] = await Promise.all([
+      supabase
+        .from('discovery_submissions')
+        .select('*')
+        .eq('is_deleted', false)
+        .order('created_at', { ascending: false })
+        .limit(300),
+      supabase
+        .from('category_aliases')
+        .select('*')
+        .eq('is_deleted', false)
+        .limit(500),
+      supabase
+        .from('evidence_records')
+        .select('*')
+        .eq('is_deleted', false)
+        .order('verified_at', { ascending: false })
+        .limit(400),
+      supabase
+        .from('roadmap_items')
+        .select('*')
+        .eq('is_deleted', false)
+        .order('updated_at', { ascending: false })
+        .limit(200),
+      supabase
+        .from('decision_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200),
+      supabase
+        .from('audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200),
+    ]);
+
+    setState((prev) => {
+      const nextTaxonomy: Record<string, CategoryTaxonomyMeta> = { ...prev.taxonomy };
+      if (!aliasRes.error && Array.isArray(aliasRes.data)) {
+        const grouped = new Map<string, CategoryTaxonomyMeta>();
+        for (const row of aliasRes.data as Array<{
+          category_id: string;
+          alias: string;
+          risk_provider: string;
+          interaction_form: string;
+          en_name: string;
+          updated_at: string;
+        }>) {
+          const cur = grouped.get(row.category_id) ?? {
+            category_id: row.category_id,
+            en_name: row.en_name || '',
+            risk_provider: row.risk_provider || '',
+            interaction_form: row.interaction_form || '',
+            aliases: [],
+            updated_at: row.updated_at || new Date().toISOString(),
+          };
+          if (row.alias && !cur.aliases.includes(row.alias)) cur.aliases.push(row.alias);
+          if (row.en_name) cur.en_name = row.en_name;
+          if (row.risk_provider) cur.risk_provider = row.risk_provider;
+          if (row.interaction_form) cur.interaction_form = row.interaction_form;
+          grouped.set(row.category_id, cur);
+        }
+        for (const [cid, meta] of grouped) nextTaxonomy[cid] = meta;
+      }
+
+      const initEvidences = prev.evidences.filter((e) => e.id.startsWith('ev-init-'));
+      const cloudEvidences = !evRes.error && Array.isArray(evRes.data) ? (evRes.data as EvidenceRecord[]) : prev.evidences;
+      const mergedEvidences = [
+        ...cloudEvidences,
+        ...initEvidences.filter((ie) => !cloudEvidences.some((ce) => ce.id === ie.id)),
+      ];
+
+      const next: V3Persisted = {
+        ...prev,
+        discoveries: !discRes.error && Array.isArray(discRes.data)
+          ? (discRes.data as DiscoverySubmission[])
+          : prev.discoveries,
+        taxonomy: nextTaxonomy,
+        evidences: mergedEvidences,
+        roadmap: !rmRes.error && Array.isArray(rmRes.data) && rmRes.data.length > 0
+          ? (rmRes.data as RoadmapItem[])
+          : prev.roadmap,
+        decisions: !decRes.error && Array.isArray(decRes.data)
+          ? (decRes.data as DecisionLog[])
+          : prev.decisions,
+        audits: !audRes.error && Array.isArray(audRes.data)
+          ? (audRes.data as AuditLog[])
+          : prev.audits,
+      };
+      savePersisted(next);
+      return next;
+    });
+    return true;
+  }, []);
+
+  useEffect(() => {
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    void fetchCloudV3().then((isCloud) => {
+      if (!isCloud) return;
+      channel = supabase
+        .channel('v3-realtime-sync')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'discovery_submissions' }, () => {
+          void fetchCloudV3();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'evidence_records' }, () => {
+          void fetchCloudV3();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'roadmap_items' }, () => {
+          void fetchCloudV3();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'decision_logs' }, () => {
+          void fetchCloudV3();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'audit_logs' }, () => {
+          void fetchCloudV3();
+        })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'category_aliases' }, () => {
+          void fetchCloudV3();
+        })
+        .subscribe();
+    });
+    return () => {
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [fetchCloudV3]);
+
+  // 自动补齐默认分类别名/风控厂商映射 + 官方核验初始证据 + 首版已核验路线图底稿（不覆盖用户后续修改）
   useEffect(() => {
     if (categories.length === 0 && vendors.length === 0) return;
     setState((prev) => {
@@ -392,12 +625,24 @@ export function V3Provider({ children }: { children: ReactNode }) {
           changed = true;
         }
       }
+      let nextRoadmap = prev.roadmap;
+      let nextRoadmapSeedVer = prev.seededRoadmapVersion;
+      if (prev.seededRoadmapVersion < 1 && prev.roadmap.length === 0 && categories.length > 0) {
+        const seededRm = hydrateInitialRoadmap(categories);
+        if (seededRm.length > 0) {
+          nextRoadmap = seededRm;
+          nextRoadmapSeedVer = 1;
+          changed = true;
+        }
+      }
       if (!changed) return prev;
       const updated: V3Persisted = {
         ...prev,
         taxonomy: nextTaxonomy,
         evidences: nextEvidences,
+        roadmap: nextRoadmap,
         seededEvidenceVersion: nextSeedVer,
+        seededRoadmapVersion: nextRoadmapSeedVer,
       };
       savePersisted(updated);
       return updated;
@@ -423,8 +668,11 @@ export function V3Provider({ children }: { children: ReactNode }) {
         ...prev,
         audits: [entry, ...prev.audits].slice(0, 200),
       }));
+      if (v3Mode === 'cloud') {
+        void supabase.from('audit_logs').insert(entry);
+      }
     },
-    [mutate],
+    [mutate, v3Mode],
   );
 
   const findSimilarCategories = useCallback(
@@ -493,6 +741,30 @@ export function V3Provider({ children }: { children: ReactNode }) {
           ...prev.audits,
         ].slice(0, 200),
       }));
+      if (v3Mode === 'cloud') {
+        void supabase.from('discovery_submissions').insert({
+          id: row.id,
+          proposed_name: row.proposed_name,
+          source: row.source,
+          target_website: row.target_website,
+          risk_provider: row.risk_provider,
+          interaction_form: row.interaction_form,
+          description: row.description,
+          screenshot_path: row.screenshot_path,
+          submitter: row.submitter,
+          customer_account: row.customer_account,
+          reference_url: row.reference_url,
+          status: row.status,
+        });
+        void supabase.from('audit_logs').insert({
+          entity_type: 'discovery',
+          entity_id: row.id,
+          entity_name: row.proposed_name,
+          action: '提交新类型发现',
+          actor: row.submitter || '内部成员',
+          detail: row.target_website ? `目标网站：${row.target_website}` : row.description.slice(0, 60),
+        });
+      }
       pushNotice({
         title: '已提交新类型发现',
         account: row.submitter || '内部发现',
@@ -501,7 +773,7 @@ export function V3Provider({ children }: { children: ReactNode }) {
       });
       return row;
     },
-    [mutate, pushNotice],
+    [mutate, pushNotice, v3Mode],
   );
 
   const updateDiscovery = useCallback(
@@ -538,8 +810,11 @@ export function V3Provider({ children }: { children: ReactNode }) {
           audits: [audit, ...prev.audits].slice(0, 200),
         };
       });
+      if (v3Mode === 'cloud' && isUuid(id)) {
+        void supabase.from('discovery_submissions').update(patch).eq('id', id);
+      }
     },
-    [mutate],
+    [mutate, v3Mode],
   );
 
   const batchUpdateDiscoveries = useCallback(
@@ -566,8 +841,17 @@ export function V3Provider({ children }: { children: ReactNode }) {
           ...prev.audits,
         ].slice(0, 200),
       }));
+      if (v3Mode === 'cloud') {
+        const cloudIds = ids.filter((x) => isUuid(x));
+        if (cloudIds.length > 0) {
+          void supabase
+            .from('discovery_submissions')
+            .update({ status, reviewer: actor })
+            .in('id', cloudIds);
+        }
+      }
     },
-    [mutate],
+    [mutate, v3Mode],
   );
 
   const catalogDiscovery = useCallback(
@@ -641,6 +925,17 @@ export function V3Provider({ children }: { children: ReactNode }) {
         };
       });
 
+      if (v3Mode === 'cloud' && isUuid(id)) {
+        void supabase
+          .from('discovery_submissions')
+          .update({
+            status: 'cataloged',
+            linked_category_id: isUuid(categoryId) ? categoryId : null,
+            reviewer: actor,
+          })
+          .eq('id', id);
+      }
+
       pushNotice({
         title: '新类型已入库',
         account: actor,
@@ -649,7 +944,7 @@ export function V3Provider({ children }: { children: ReactNode }) {
       });
       return { categoryId };
     },
-    [state.discoveries, categories, refresh, mutate, pushNotice],
+    [state.discoveries, categories, refresh, mutate, pushNotice, v3Mode],
   );
 
   const saveTaxonomyMeta = useCallback(
@@ -676,8 +971,26 @@ export function V3Provider({ children }: { children: ReactNode }) {
           ...prev.audits,
         ].slice(0, 200),
       }));
+      if (v3Mode === 'cloud' && isUuid(meta.category_id)) {
+        void (async () => {
+          await supabase
+            .from('category_aliases')
+            .update({ is_deleted: true })
+            .eq('category_id', meta.category_id);
+          const list = meta.aliases.length > 0 ? meta.aliases : [catName];
+          await supabase.from('category_aliases').insert(
+            list.map((alias) => ({
+              category_id: meta.category_id,
+              alias,
+              risk_provider: meta.risk_provider,
+              interaction_form: meta.interaction_form,
+              en_name: meta.en_name,
+            })),
+          );
+        })();
+      }
     },
-    [categories, mutate],
+    [categories, mutate, v3Mode],
   );
 
   const addEvidence = useCallback(
@@ -706,9 +1019,24 @@ export function V3Provider({ children }: { children: ReactNode }) {
           ...prev.audits,
         ].slice(0, 200),
       }));
+      if (v3Mode === 'cloud') {
+        void supabase.from('evidence_records').insert({
+          id: row.id,
+          vendor_id: isUuid(row.vendor_id) ? row.vendor_id : null,
+          category_id: isUuid(row.category_id) ? row.category_id : null,
+          source_type: row.source_type,
+          source_url: row.source_url,
+          verified_at: row.verified_at,
+          verifier: row.verifier,
+          product_version: row.product_version,
+          verdict: row.verdict,
+          next_review_date: row.next_review_date,
+          summary: row.summary,
+        });
+      }
       return row;
     },
-    [vendors, mutate],
+    [vendors, mutate, v3Mode],
   );
 
   const deleteEvidence = useCallback(
@@ -717,8 +1045,11 @@ export function V3Provider({ children }: { children: ReactNode }) {
         ...prev,
         evidences: prev.evidences.filter((e) => e.id !== id),
       }));
+      if (v3Mode === 'cloud' && isUuid(id)) {
+        void supabase.from('evidence_records').update({ is_deleted: true }).eq('id', id);
+      }
     },
-    [mutate],
+    [mutate, v3Mode],
   );
 
   const upsertRoadmapItem = useCallback(
@@ -797,9 +1128,42 @@ export function V3Provider({ children }: { children: ReactNode }) {
           ].slice(0, 200),
         };
       });
+      if (v3Mode === 'cloud' && isUuid(input.category_id)) {
+        const cloudId = isUuid(saved.id) ? saved.id : crypto.randomUUID();
+        void supabase
+          .from('roadmap_items')
+          .upsert(
+            {
+              id: cloudId,
+              category_id: input.category_id,
+              status: input.status,
+              priority: input.priority,
+              commercial_score: input.commercial_score,
+              feasibility_score: input.feasibility_score,
+              tech_assessment: input.tech_assessment,
+              solution_approach: input.solution_approach,
+              owner: input.owner,
+              target_version: input.target_version,
+              eta_date: input.eta_date,
+              launched_version: input.launched_version,
+              launched_at: input.launched_at,
+              decision_maker: input.decision_maker || actor,
+              decision_reason: input.decision_reason,
+            },
+            { onConflict: 'category_id' },
+          );
+        void supabase.from('decision_logs').insert({
+          roadmap_id: cloudId,
+          category_id: input.category_id,
+          from_status: 'update',
+          to_status: input.status,
+          decision_maker: input.decision_maker || actor,
+          reason: input.decision_reason || '更新规划状态',
+        });
+      }
       return saved;
     },
-    [categories, mutate],
+    [categories, mutate, v3Mode],
   );
 
   const transitionRoadmapStatus = useCallback(
@@ -931,6 +1295,7 @@ export function V3Provider({ children }: { children: ReactNode }) {
 
   const value = useMemo<V3ContextValue>(
     () => ({
+      v3Mode,
       role,
       setRole,
       permissions,
@@ -956,6 +1321,7 @@ export function V3Provider({ children }: { children: ReactNode }) {
       appendAuditLog,
     }),
     [
+      v3Mode,
       role,
       setRole,
       permissions,

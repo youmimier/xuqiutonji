@@ -224,7 +224,7 @@ export default function Layout() {
     displayCurrency,
     usdToCny,
   } = useData();
-  const { pendingDiscoveryCount, role, setRole, permissions } = useV3();
+  const { pendingDiscoveryCount, role, setRole, permissions, v3Mode } = useV3();
   const location = useLocation();
 
   const gapCount = useMemo(() => {
@@ -312,9 +312,18 @@ export default function Layout() {
 
         <div className="border-t border-slate-200 p-3">
           <div className="rounded-lg bg-slate-50 px-2.5 py-2 text-[11px] leading-relaxed text-slate-400 ring-1 ring-slate-200/70">
-            需求发现 → 核验实测 → 路线图决策
-            <br />
-            构建 {__BUILD_TIME__.slice(5, 16)}
+            <div className="flex items-center gap-1.5 font-medium text-slate-600">
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${v3Mode === 'cloud' ? 'bg-emerald-500' : 'bg-amber-400'}`}
+              />
+              {v3Mode === 'cloud' ? '3.0 云端实时同步' : '3.0 本地暂存模式'}
+            </div>
+            <div className="mt-0.5">
+              {v3Mode === 'cloud'
+                ? '需求发现 → 核验实测 → 路线图'
+                : '执行 v3-migration.sql 开启多人云同步'}
+            </div>
+            <div>构建 {__BUILD_TIME__.slice(5, 16)}</div>
           </div>
         </div>
       </aside>

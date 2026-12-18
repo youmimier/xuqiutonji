@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import Modal from './Modal';
 import { todayISO } from '../lib/supabase';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
 import {
   STABILITY_STATUS_LABEL,
   type StabilityStatus,
@@ -26,15 +27,18 @@ export default function TestLogModal({
   testRow,
   defaultVendorId = '',
   defaultCategoryId = '',
+  defaultSampleSize = '100',
   onClose,
 }: {
   open: boolean;
   testRow: VendorTest | null;
   defaultVendorId?: string;
   defaultCategoryId?: string;
+  defaultSampleSize?: string;
   onClose: () => void;
 }) {
   const { vendors, categories, pushNotice, saveVendorTest } = useData();
+  const { addEvidence } = useV3();
   const [form, setForm] = useState<FormState>({
     vendor_id: '',
     category_id: '',
@@ -56,7 +60,7 @@ export default function TestLogModal({
     (c) => !c.is_deleted || c.id === testRow?.category_id,
   );
 
-  const key = testRow?.id ?? `new:${defaultVendorId}:${defaultCategoryId}`;
+  const key = testRow?.id ?? `new:${defaultVendorId}:${defaultCategoryId}:${defaultSampleSize}`;
   if (open && initKey !== key) {
     setInitKey(key);
     if (testRow) {
@@ -77,7 +81,7 @@ export default function TestLogModal({
         vendor_id: defaultVendorId || activeVendors[0]?.id || '',
         category_id: defaultCategoryId || '',
         test_date: todayISO(),
-        sample_size: '100',
+        sample_size: defaultSampleSize || '100',
         success_rate: '',
         avg_latency_sec: '',
         stability_status: 'stable',
@@ -131,6 +135,31 @@ export default function TestLogModal({
     setSaving(false);
     if (res.error) {
       return setError(res.error);
+    }
+
+    // 新增实测记录时自动沉淀为「内部实测」核验证据，严格与官方文档宣称分列
+    if (!testRow) {
+      const passed =
+        payload.stability_status === 'stable' &&
+        (payload.success_rate === null || payload.success_rate >= 80);
+      addEvidence({
+        vendor_id: payload.vendor_id,
+        category_id: payload.category_id,
+        source_type: 'internal_test',
+        source_url: '',
+        verified_at: payload.test_date,
+        verifier: payload.tester || '内部测试',
+        product_version: payload.sample_size ? `实测样本 ${payload.sample_size} 次` : '内部实测',
+        verdict: passed ? 'internal_passed' : 'internal_failed',
+        next_review_date: null,
+        summary: [
+          payload.success_rate !== null ? `实测成功率 ${payload.success_rate}%` : '',
+          payload.avg_latency_sec !== null ? `平均耗时 ${payload.avg_latency_sec}s` : '',
+          payload.summary,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      });
     }
 
     const vendorName = vendors.find((v) => v.id === form.vendor_id)?.name ?? '上游平台';

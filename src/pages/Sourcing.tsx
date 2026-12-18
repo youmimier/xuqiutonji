@@ -7,6 +7,7 @@ import VendorDetailModal from '../components/VendorDetailModal';
 import VendorFormModal from '../components/VendorFormModal';
 import CapabilityMatrixModal from '../components/CapabilityMatrixModal';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
 import {
   CATEGORY_SUPPLY_LABEL,
   CATEGORY_SUPPLY_STYLE,
@@ -51,6 +52,7 @@ export default function Sourcing() {
     usdToCny,
     updateVendorStatus,
   } = useData();
+  const { permissions } = useV3();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedCatId = searchParams.get('category') ?? '';
 
@@ -1185,7 +1187,13 @@ export default function Sourcing() {
                           </td>
                           <td className="whitespace-nowrap px-4 py-3">
                             <select
-                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-brand-500"
+                              disabled={!permissions.canEditSupplyPricing}
+                              title={
+                                permissions.canEditSupplyPricing
+                                  ? '切换平台引入状态'
+                                  : '当前角色为只读视角，仅管理员/供应链调研可修改引入状态'
+                              }
+                              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-700 outline-none focus:border-brand-500 disabled:bg-slate-50 disabled:text-slate-400"
                               value={vi.vendor.status}
                               onChange={(e) =>
                                 void quickChangeVendorStatus(

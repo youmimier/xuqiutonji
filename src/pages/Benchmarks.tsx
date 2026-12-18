@@ -19,6 +19,7 @@ export default function Benchmarks() {
   const [catFilter, setCatFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<'' | StabilityStatus>('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalPreset, setModalPreset] = useState<{ vendorId: string; catId: string; sampleSize: string } | null>(null);
   const [editing, setEditing] = useState<VendorTest | null>(null);
   const [deleting, setDeleting] = useState<VendorTest | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -216,6 +217,48 @@ export default function Benchmarks() {
     setDeleting(null);
   }
 
+  // P0/P1 优先冒烟实测清单（只预设平台、类型与 20 次样本量，结果由测试人如实填写）
+  const smokePresets = useMemo(() => {
+    const findVendor = (kw: string) =>
+      vendors.find((v) => !v.is_archived && v.name.toLowerCase().includes(kw.toLowerCase()));
+    const findCat = (kw: string) =>
+      categories.find((c) => !c.is_deleted && c.name.toLowerCase().includes(kw.toLowerCase()));
+    const candidates = [
+      { label: 'CapMonster × 滑块 (P0 主力)', vendor: findVendor('capmonster'), cat: findCat('滑块') },
+      { label: '2Captcha × 滑块 (P0 备选)', vendor: findVendor('2captcha'), cat: findCat('滑块') },
+      { label: 'EzCaptcha × 长按式 (PerimeterX)', vendor: findVendor('ezcaptcha'), cat: findCat('长按') },
+    ];
+    return candidates.filter((x) => x.vendor && x.cat) as Array<{
+      label: string;
+      vendor: (typeof vendors)[number];
+      cat: (typeof categories)[number];
+    }>;
+  }, [vendors, categories]);
+
+  function exportTestsCsv() {
+    const esc = (v: string | number | null) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const headers = ['测试日期', '上游平台', '测试类型', '样本量', '实测成功率(%)', '平均耗时(s)', '稳定性状态', '测试人', '测试备注'];
+    const rows = filtered.map((t) => [
+      t.test_date,
+      vendorName.get(t.vendor_id) ?? '未知',
+      t.category_id ? categoryName.get(t.category_id) ?? '未知' : '综合稳定性',
+      t.sample_size,
+      t.success_rate,
+      t.avg_latency_sec,
+      STABILITY_STATUS_LABEL[t.stability_status],
+      t.tester,
+      t.summary,
+    ]);
+    const csv = '\uFEFF' + [headers, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `上游实测记录_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -225,20 +268,28 @@ export default function Benchmarks() {
             持续记录各上游平台在不同验证码上的压测成功率、响应耗时与波动故障，用实测数据支撑选型
           </p>
         </div>
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={vendors.filter((v) => !v.is_archived).length === 0}
-          onClick={() => {
-            setEditing(null);
-            setModalOpen(true);
-          }}
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M8 3v10M3 8h10" strokeLinecap="round" />
-          </svg>
-          录入实测记录
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {filtered.length > 0 && (
+            <button type="button" className="btn-ghost text-xs" onClick={exportTestsCsv}>
+              导出实测 CSV
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={vendors.filter((v) => !v.is_archived).length === 0}
+            onClick={() => {
+              setEditing(null);
+              setModalPreset(null);
+              setModalOpen(true);
+            }}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M8 3v10M3 8h10" strokeLinecap="round" />
+            </svg>
+            录入实测记录
+          </button>
+        </div>
       </div>
 
       <div className="space-y-5">
@@ -272,6 +323,35 @@ export default function Benchmarks() {
               </div>
             </div>
           </div>
+
+          {tests.length === 0 && smokePresets.length > 0 && (
+            <div className="card flex flex-wrap items-center justify-between gap-3 border-amber-200/80 bg-amber-50/40 p-4 text-xs">
+              <div>
+                <div className="font-semibold text-slate-900">
+                  优先推荐 20 次冒烟实测模板（录入后自动同步到「核验证据档案」与总览实测覆盖率）
+                </div>
+                <div className="mt-0.5 text-slate-500">
+                  点击下方模板会预填上游平台、验证类型和 20 次样本量，实际成功率与耗时请按真实压测结果填写。
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {smokePresets.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => {
+                      setEditing(null);
+                      setModalPreset({ vendorId: p.vendor.id, catId: p.cat.id, sampleSize: '20' });
+                      setModalOpen(true);
+                    }}
+                    className="rounded-lg bg-white px-2.5 py-1.5 font-medium text-slate-800 shadow-xs ring-1 ring-slate-200 hover:border-slate-900 hover:bg-slate-900 hover:text-white"
+                  >
+                    + {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="card p-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -446,9 +526,13 @@ export default function Benchmarks() {
       <TestLogModal
         open={modalOpen}
         testRow={editing}
-        defaultVendorId={vendorFilter}
-        defaultCategoryId={catFilter}
-        onClose={() => setModalOpen(false)}
+        defaultVendorId={modalPreset?.vendorId ?? vendorFilter}
+        defaultCategoryId={modalPreset?.catId ?? catFilter}
+        defaultSampleSize={modalPreset?.sampleSize ?? '100'}
+        onClose={() => {
+          setModalOpen(false);
+          setModalPreset(null);
+        }}
       />
 
       <Modal
