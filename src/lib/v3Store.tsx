@@ -10,6 +10,13 @@ import {
 import { supabase, todayISO } from './supabase';
 import { useData } from './store';
 import { VERIFIED_AUDIT_DATE } from './marketBaseline';
+import {
+  ROLE_PERMISSIONS,
+  loadActiveRole,
+  saveActiveRole,
+  type RolePermissions,
+  type UserRole,
+} from './rbac';
 import type { Category, RecordRow, Vendor, VendorCapability } from './types';
 import type {
   AuditLog,
@@ -28,6 +35,16 @@ import type {
 
 const V3_STORAGE_KEY = 'captcha-intel:v3-data:v1';
 
+export interface MergedRecordArchive {
+  id: string;
+  primary_record_id: string;
+  category_id: string;
+  merged_at: string;
+  merged_by: string;
+  reason: string;
+  original_records: RecordRow[];
+}
+
 interface V3Persisted {
   discoveries: DiscoverySubmission[];
   taxonomy: Record<string, CategoryTaxonomyMeta>;
@@ -35,6 +52,7 @@ interface V3Persisted {
   roadmap: RoadmapItem[];
   decisions: DecisionLog[];
   audits: AuditLog[];
+  mergedArchives: MergedRecordArchive[];
   seededEvidenceVersion: number;
 }
 
@@ -210,6 +228,7 @@ function loadPersisted(): V3Persisted {
         roadmap: Array.isArray(p.roadmap) ? p.roadmap : [],
         decisions: Array.isArray(p.decisions) ? p.decisions : [],
         audits: Array.isArray(p.audits) ? p.audits : [],
+        mergedArchives: Array.isArray(p.mergedArchives) ? p.mergedArchives : [],
         seededEvidenceVersion: typeof p.seededEvidenceVersion === 'number' ? p.seededEvidenceVersion : 0,
       };
     }
@@ -223,6 +242,7 @@ function loadPersisted(): V3Persisted {
     roadmap: [],
     decisions: [],
     audits: [],
+    mergedArchives: [],
     seededEvidenceVersion: 0,
   };
 }
@@ -298,12 +318,16 @@ export function computePriorityScore(
 }
 
 interface V3ContextValue {
+  role: UserRole;
+  setRole: (role: UserRole) => void;
+  permissions: RolePermissions;
   discoveries: DiscoverySubmission[];
   taxonomy: Record<string, CategoryTaxonomyMeta>;
   evidences: EvidenceRecord[];
   roadmap: RoadmapItem[];
   decisions: DecisionLog[];
   audits: AuditLog[];
+  mergedArchives: MergedRecordArchive[];
   pendingDiscoveryCount: number;
   findSimilarCategories: (query: string) => Array<{ category: Category; reason: string }>;
   addDiscovery: (input: DiscoveryInput) => DiscoverySubmission;
@@ -325,6 +349,12 @@ interface V3ContextValue {
     reason: string,
     extra?: Partial<Pick<RoadmapItem, 'launched_version' | 'launched_at' | 'target_version' | 'owner'>>,
   ) => void;
+  mergeDuplicateRecords: (
+    primary: RecordRow,
+    duplicates: RecordRow[],
+    reason: string,
+    actor?: string,
+  ) => Promise<{ error?: string }>;
   appendAuditLog: (log: Omit<AuditLog, 'id' | 'created_at'>) => void;
 }
 
@@ -333,6 +363,14 @@ const V3Context = createContext<V3ContextValue | null>(null);
 export function V3Provider({ children }: { children: ReactNode }) {
   const { categories, vendors, capabilities, refresh, pushNotice } = useData();
   const [state, setState] = useState<V3Persisted>(() => loadPersisted());
+  const [role, setRoleState] = useState<UserRole>(() => loadActiveRole());
+
+  const setRole = useCallback((next: UserRole) => {
+    setRoleState(next);
+    saveActiveRole(next);
+  }, []);
+
+  const permissions = useMemo(() => ROLE_PERMISSIONS[role], [role]);
 
   // 自动补齐默认分类别名/风控厂商映射 + 官方核验初始证据（只执行一次，不覆盖用户后续修改）
   useEffect(() => {
@@ -812,6 +850,80 @@ export function V3Provider({ children }: { children: ReactNode }) {
     [state.roadmap, upsertRoadmapItem],
   );
 
+  const mergeDuplicateRecords = useCallback(
+    async (
+      primary: RecordRow,
+      duplicates: RecordRow[],
+      reason: string,
+      actor = '运营/产品',
+    ): Promise<{ error?: string }> => {
+      if (duplicates.length === 0) return { error: '请至少选择一条重复记录进行合并' };
+      const dupIds = duplicates.map((d) => d.id);
+
+      // 合并补充信息到主记录备注，完整保留原记录上下文
+      const mergedSummaryLines = duplicates.map(
+        (d) =>
+          `[${d.record_date} ${d.customer_account || '无账号'}${d.website ? ` @${d.website}` : ''}] ${d.description || d.remark || '重复提交'}`,
+      );
+      const mergedNote = `[已合并 ${duplicates.length} 条重复需求 · ${todayISO()}${reason ? ` · ${reason}` : ''}]\n${mergedSummaryLines.join('\n')}`;
+      const nextRemark = primary.remark ? `${primary.remark}\n${mergedNote}` : mergedNote;
+      const nextWebsite = primary.website || duplicates.find((d) => d.website)?.website || '';
+      const nextScenario = primary.scenario || duplicates.find((d) => d.scenario)?.scenario || '';
+
+      const updRes = await supabase
+        .from('records')
+        .update({
+          remark: nextRemark,
+          website: nextWebsite,
+          scenario: nextScenario,
+        })
+        .eq('id', primary.id);
+      if (updRes.error) return { error: `更新主记录失败：${updRes.error.message}` };
+
+      const delRes = await supabase.from('records').delete().in('id', dupIds);
+      if (delRes.error) return { error: `清理重复项失败：${delRes.error.message}` };
+
+      const now = new Date().toISOString();
+      const catName = categories.find((c) => c.id === primary.category_id)?.name ?? '需求记录';
+      const archive: MergedRecordArchive = {
+        id: crypto.randomUUID(),
+        primary_record_id: primary.id,
+        category_id: primary.category_id,
+        merged_at: now,
+        merged_by: actor,
+        reason,
+        original_records: duplicates,
+      };
+      mutate((prev) => ({
+        ...prev,
+        mergedArchives: [archive, ...prev.mergedArchives].slice(0, 100),
+        audits: [
+          {
+            id: crypto.randomUUID(),
+            entity_type: 'record' as const,
+            entity_id: primary.id,
+            entity_name: `${primary.customer_account || '无账号'} · ${catName}`,
+            action: `合并 ${duplicates.length} 条重复需求`,
+            actor,
+            detail: reason || '已归档原始记录至合并历史',
+            created_at: now,
+          },
+          ...prev.audits,
+        ].slice(0, 200),
+      }));
+
+      await refresh();
+      pushNotice({
+        title: '重复需求已合并',
+        account: primary.customer_account || '无账号客户',
+        categoryName: catName,
+        description: `已将 ${duplicates.length} 条重复记录并入主记录并保留原始快照`,
+      });
+      return {};
+    },
+    [categories, mutate, pushNotice, refresh],
+  );
+
   const pendingDiscoveryCount = useMemo(
     () => state.discoveries.filter((d) => d.status === 'pending').length,
     [state.discoveries],
@@ -819,12 +931,16 @@ export function V3Provider({ children }: { children: ReactNode }) {
 
   const value = useMemo<V3ContextValue>(
     () => ({
+      role,
+      setRole,
+      permissions,
       discoveries: state.discoveries,
       taxonomy: state.taxonomy,
       evidences: state.evidences,
       roadmap: state.roadmap,
       decisions: state.decisions,
       audits: state.audits,
+      mergedArchives: state.mergedArchives,
       pendingDiscoveryCount,
       findSimilarCategories,
       addDiscovery,
@@ -836,9 +952,13 @@ export function V3Provider({ children }: { children: ReactNode }) {
       deleteEvidence,
       upsertRoadmapItem,
       transitionRoadmapStatus,
+      mergeDuplicateRecords,
       appendAuditLog,
     }),
     [
+      role,
+      setRole,
+      permissions,
       state,
       pendingDiscoveryCount,
       findSimilarCategories,
@@ -851,6 +971,7 @@ export function V3Provider({ children }: { children: ReactNode }) {
       deleteEvidence,
       upsertRoadmapItem,
       transitionRoadmapStatus,
+      mergeDuplicateRecords,
       appendAuditLog,
     ],
   );

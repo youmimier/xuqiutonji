@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useData } from '../lib/store';
 import { useV3 } from '../lib/v3Store';
+import { ROLE_LABEL, type UserRole } from '../lib/rbac';
 import { buildCategoryInsights } from '../lib/intelligence';
 import GlobalSearch from './GlobalSearch';
 import Notifications from './Notifications';
@@ -223,7 +224,7 @@ export default function Layout() {
     displayCurrency,
     usdToCny,
   } = useData();
-  const { pendingDiscoveryCount } = useV3();
+  const { pendingDiscoveryCount, role, setRole, permissions } = useV3();
   const location = useLocation();
 
   const gapCount = useMemo(() => {
@@ -330,6 +331,33 @@ export default function Layout() {
             <GlobalSearch />
           </div>
           <div className="flex shrink-0 items-center gap-2.5">
+            <label
+              className="hidden items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-600 sm:inline-flex"
+              title={
+                permissions.canViewCustomerPrivacy
+                  ? '当前角色可查看完整客户账号'
+                  : '当前角色已自动脱敏客户账号，符合最小必要权限原则'
+              }
+            >
+              <span className="text-[11px] text-slate-400">视角</span>
+              <select
+                aria-label="角色权限视角"
+                value={role}
+                onChange={(e) => setRole(e.target.value as UserRole)}
+                className="bg-transparent text-xs font-medium text-slate-700 outline-none"
+              >
+                {(Object.keys(ROLE_LABEL) as UserRole[]).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABEL[r]}
+                  </option>
+                ))}
+              </select>
+              {!permissions.canViewCustomerPrivacy && (
+                <span className="rounded bg-slate-200 px-1 py-0.5 text-[10px] font-medium text-slate-600">
+                  已脱敏
+                </span>
+              )}
+            </label>
             <SyncBadge />
             <NotificationSettings />
           </div>

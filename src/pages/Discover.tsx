@@ -4,6 +4,8 @@ import Screenshot from '../components/Screenshot';
 import { uploadScreenshot } from '../lib/supabase';
 import { useData } from '../lib/store';
 import { useV3 } from '../lib/v3Store';
+import { suggestCandidateCategories } from '../lib/aiAssist';
+import { maskCustomerAccount } from '../lib/rbac';
 import {
   DISCOVERY_SOURCE_LABEL,
   DISCOVERY_STATUS_LABEL,
@@ -34,6 +36,8 @@ export default function Discover() {
   const { categories } = useData();
   const {
     discoveries,
+    taxonomy,
+    permissions,
     findSimilarCategories,
     addDiscovery,
     updateDiscovery,
@@ -61,6 +65,16 @@ export default function Discover() {
   const similarHits = useMemo(
     () => findSimilarCategories(form.proposed_name),
     [form.proposed_name, findSimilarCategories],
+  );
+
+  const aiHints = useMemo(
+    () =>
+      suggestCandidateCategories(
+        `${form.proposed_name} ${form.target_website} ${form.description}`,
+        categories,
+        taxonomy,
+      ),
+    [form.proposed_name, form.target_website, form.description, categories, taxonomy],
   );
 
   const counts = useMemo(() => {
@@ -366,7 +380,12 @@ export default function Discover() {
                         </div>
                         <div className="mt-0.5 text-[11px] text-slate-400">
                           {item.created_at.slice(0, 10)}
-                          {item.customer_account && ` · 客户 ${item.customer_account}`}
+                          {item.customer_account &&
+                            ` · 客户 ${
+                              permissions.canViewCustomerPrivacy
+                                ? item.customer_account
+                                : maskCustomerAccount(item.customer_account)
+                            }`}
                         </div>
                         {item.linked_category_id && (
                           <div className="mt-1 inline-flex rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">
@@ -534,6 +553,45 @@ export default function Discover() {
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {aiHints.length > 0 && (
+            <div className="rounded-lg bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700 ring-1 ring-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-slate-900">
+                  特征识别候选（{aiHints[0].statusLabel}）
+                </span>
+                <span className="text-[11px] text-slate-400">
+                  仅供辅助判断，请由人工核验确认
+                </span>
+              </div>
+              <div className="mt-1.5 space-y-1">
+                {aiHints.map((h) => (
+                  <div
+                    key={h.category.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded bg-white px-2.5 py-1.5 ring-1 ring-slate-200/80"
+                  >
+                    <div>
+                      <span className="font-medium text-slate-900">{h.category.name}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-500">
+                        {h.matchedSignals.join(' · ')}
+                      </span>
+                    </div>
+                    {h.detectedProvider && form.risk_provider !== h.detectedProvider && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm((p) => ({ ...p, risk_provider: h.detectedProvider ?? p.risk_provider }))
+                        }
+                        className="rounded bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-slate-800"
+                      >
+                        填入厂商：{h.detectedProvider}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

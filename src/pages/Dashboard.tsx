@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import CurrencyBar from '../components/CurrencyBar';
 import EChart from '../components/EChart';
+import Modal from '../components/Modal';
+import { buildExecutiveMarkdownReport } from '../lib/aiAssist';
 import { useData } from '../lib/store';
 import { useV3 } from '../lib/v3Store';
 import { customerKey } from '../lib/radar';
@@ -97,6 +99,8 @@ export default function Dashboard() {
   const [showExcluded, setShowExcluded] = useState(false);
   const [onlyWithDemand, setOnlyWithDemand] = useState(true);
   const [manualVerified, setManualVerified] = useState<Set<string>>(() => loadManualVerifiedSet());
+  const [reportOpen, setReportOpen] = useState(false);
+  const [copiedReport, setCopiedReport] = useState(false);
 
   const monthPrefix = useMemo(() => {
     const d = new Date();
@@ -623,6 +627,41 @@ export default function Dashboard() {
     };
   }, [scoped, categoriesByDemand, tests, roadmap]);
 
+  const reportMarkdown = useMemo(
+    () =>
+      buildExecutiveMarkdownReport({
+        auditDate: VERIFIED_AUDIT_DATE,
+        rangeLabel: RANGE_LABEL[range],
+        monthlyK,
+        displayCurrency,
+        uniqueCustomers: v3Stats.uniqueCustomers,
+        testedCoveragePct: v3Stats.testedCoveragePct,
+        exec,
+        demandedCategories: categoriesByDemand.filter((c) => c.totalDemands > 0),
+        topVendors: generalVendorInsights,
+      }),
+    [
+      range,
+      monthlyK,
+      displayCurrency,
+      v3Stats.uniqueCustomers,
+      v3Stats.testedCoveragePct,
+      exec,
+      categoriesByDemand,
+      generalVendorInsights,
+    ],
+  );
+
+  async function copyReportMarkdown() {
+    try {
+      await navigator.clipboard.writeText(reportMarkdown);
+      setCopiedReport(true);
+      window.setTimeout(() => setCopiedReport(false), 2500);
+    } catch {
+      setCopiedReport(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* 顶部标题与汇报维度切换 */}
@@ -662,9 +701,20 @@ export default function Dashboard() {
           <CurrencyBar />
           <button
             type="button"
+            onClick={() => {
+              setCopiedReport(false);
+              setReportOpen(true);
+            }}
+            className="btn-ghost px-2.5 py-1.5 text-xs"
+            title="基于已核验数据生成管理层汇报 Markdown 草稿（标记待人工确认）"
+          >
+            AI 简报草稿
+          </button>
+          <button
+            type="button"
             onClick={exportReportCsv}
             className="btn-ghost px-2.5 py-1.5 text-xs"
-            title="导出当前分品类需求与上游选型汇报 CSV（可直接用 Excel 打开）"
+            title="导出当前分品类需求与上游选型汇总 CSV（已脱敏，不含客户隐私信息）"
           >
             导出汇报 CSV
           </button>
@@ -1532,6 +1582,36 @@ export default function Dashboard() {
           </table>
         </div>
       </section>
+
+      <Modal
+        open={reportOpen}
+        title="管理层分析简报草稿"
+        subtitle="由规则引擎汇总当前时间范围数据生成，未公开成功率/P95 均未估算；对外汇报前须人工复核"
+        onClose={() => setReportOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn-ghost" onClick={() => setReportOpen(false)}>
+              关闭
+            </button>
+            <button type="button" className="btn-primary" onClick={() => void copyReportMarkdown()}>
+              {copiedReport ? '已复制 Markdown ✓' : '复制 Markdown'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 ring-1 ring-amber-600/20">
+            <span className="font-semibold">AI 辅助草稿 · 待人工确认</span>
+            <span>不含客户账号/联系方式等隐私字段，可直接粘贴到飞书/钉钉/周报文档</span>
+          </div>
+          <textarea
+            readOnly
+            rows={18}
+            value={reportMarkdown}
+            className="input w-full font-mono text-xs leading-relaxed text-slate-700"
+          />
+        </div>
+      </Modal>
     </div>
   );
 }

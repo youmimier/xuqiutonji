@@ -6,6 +6,8 @@ import RecordForm from '../components/RecordForm';
 import Screenshot from '../components/Screenshot';
 import { supabase } from '../lib/supabase';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
+import { maskCustomerAccount } from '../lib/rbac';
 import { buildCategoryInsights, formatPrice } from '../lib/intelligence';
 import { RESULT_LABEL, RESULT_STYLE, type RecordRow, type ResultType } from '../lib/types';
 
@@ -22,6 +24,7 @@ export default function Records() {
     usdToCny,
     loading,
   } = useData();
+  const { permissions, mergedArchives, mergeDuplicateRecords } = useV3();
   const [searchParams, setSearchParams] = useSearchParams();
   const urlCategory = searchParams.get('category') ?? '';
 
@@ -36,6 +39,12 @@ export default function Records() {
   const [deleting, setDeleting] = useState<RecordRow | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [primaryId, setPrimaryId] = useState('');
+  const [mergeReason, setMergeReason] = useState('');
+  const [mergeBusy, setMergeBusy] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   useEffect(() => {
     if (urlCategory && urlCategory !== categoryId) {
@@ -140,6 +149,64 @@ export default function Records() {
     setDeleting(null);
   }
 
+  const selectedRecords = useMemo(
+    () => records.filter((r) => selectedIds.has(r.id)),
+    [records, selectedIds],
+  );
+
+  function toggleRowSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function openMergeModal() {
+    if (selectedRecords.length < 2) return;
+    setPrimaryId(selectedRecords[0].id);
+    setMergeReason('');
+    setMergeOpen(true);
+  }
+
+  async function confirmMerge() {
+    const primary = selectedRecords.find((r) => r.id === primaryId) ?? selectedRecords[0];
+    const dups = selectedRecords.filter((r) => r.id !== primary.id);
+    if (!primary || dups.length === 0) return;
+    setMergeBusy(true);
+    const res = await mergeDuplicateRecords(primary, dups, mergeReason.trim());
+    setMergeBusy(false);
+    if (res.error) {
+      setNotice(res.error);
+      return;
+    }
+    setMergeOpen(false);
+    setSelectedIds(new Set());
+  }
+
+  function exportRecordsCsv(desensitized = true) {
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const headers = desensitized
+      ? ['日期', '需求类型', '目标网站', '使用场景', '需求描述', '处理结果', '备注']
+      : ['日期', '客户账号', '联系方式', '需求类型', '目标网站', '使用场景', '需求描述', '处理结果', '备注'];
+    const dataRows = filtered.map((r) => {
+      const cat = categoryName.get(r.category_id) ?? '未知分类';
+      const base = [r.website || '', r.scenario || '', r.description || '', RESULT_LABEL[r.result], r.remark || ''];
+      return desensitized
+        ? [r.record_date, cat, ...base]
+        : [r.record_date, r.customer_account || '无账号', r.contact || '', cat, ...base];
+    });
+    const csv = '\uFEFF' + [headers, ...dataRows].map((row) => row.map(esc).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `客户需求记录_${desensitized ? '脱敏版' : '内部版'}_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -147,14 +214,43 @@ export default function Records() {
           <h1 className="text-xl font-semibold text-slate-900">需求记录</h1>
           <p className="mt-1 text-sm text-slate-500">
             共 {filtered.length} 条记录{filtersActive ? '（已筛选）' : ''}
+            {!permissions.canViewCustomerPrivacy && ' · 当前角色已启用客户账号脱敏'}
           </p>
         </div>
-        <button type="button" className="btn-primary" onClick={openNew}>
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
-            <path d="M8 3v10M3 8h10" strokeLinecap="round" />
-          </svg>
-          新增需求
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {permissions.canMergeRecords && selectedRecords.length >= 2 && (
+            <button
+              type="button"
+              className="btn-ghost border-amber-300 bg-amber-50 text-xs text-amber-800 hover:bg-amber-100"
+              onClick={openMergeModal}
+            >
+              合并已选重复需求 ({selectedRecords.length})
+            </button>
+          )}
+          {mergedArchives.length > 0 && (
+            <button
+              type="button"
+              className="btn-ghost text-xs"
+              onClick={() => setArchiveOpen(true)}
+            >
+              合并历史 ({mergedArchives.length})
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn-ghost text-xs"
+            onClick={() => exportRecordsCsv(true)}
+            title="对外共享默认脱敏：不包含客户账号与联系方式"
+          >
+            脱敏导出 CSV
+          </button>
+          <button type="button" className="btn-primary" onClick={openNew}>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M8 3v10M3 8h10" strokeLinecap="round" />
+            </svg>
+            新增需求
+          </button>
+        </div>
       </div>
 
       {notice && (
@@ -275,6 +371,7 @@ export default function Records() {
           <table className="w-full min-w-[900px] text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
               <tr>
+                {permissions.canMergeRecords && <th className="w-10 px-3 py-3 text-center font-medium">选</th>}
                 <th className="whitespace-nowrap px-4 py-3 font-medium">日期</th>
                 <th className="whitespace-nowrap px-4 py-3 font-medium">客户账号</th>
                 <th className="whitespace-nowrap px-4 py-3 font-medium">需求类型</th>
@@ -288,23 +385,43 @@ export default function Records() {
             <tbody className="divide-y divide-slate-100">
               {loading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-16 text-center text-slate-400">
+                  <td colSpan={permissions.canMergeRecords ? 9 : 8} className="px-4 py-16 text-center text-slate-400">
                     加载中…
                   </td>
                 </tr>
               )}
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-16 text-center text-slate-400">
+                  <td colSpan={permissions.canMergeRecords ? 9 : 8} className="px-4 py-16 text-center text-slate-400">
                     {filtersActive ? '没有符合条件的记录' : '暂无记录，点击右上角「新增需求」开始录入'}
                   </td>
                 </tr>
               )}
               {rows.map((r) => (
                 <tr key={r.id} className="align-top hover:bg-slate-50/60">
+                  {permissions.canMergeRecords && (
+                    <td className="px-3 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.has(r.id)}
+                        onChange={() => toggleRowSelect(r.id)}
+                        className="h-3.5 w-3.5 rounded border-slate-300"
+                      />
+                    </td>
+                  )}
                   <td className="whitespace-nowrap px-4 py-3 text-slate-600">{r.record_date}</td>
                   <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-900">
-                    {r.customer_account || <span className="font-normal text-slate-400">无账号</span>}
+                    {r.customer_account ? (
+                      permissions.canViewCustomerPrivacy ? (
+                        r.customer_account
+                      ) : (
+                        <span className="font-normal text-slate-500">
+                          {maskCustomerAccount(r.customer_account)}
+                        </span>
+                      )
+                    ) : (
+                      <span className="font-normal text-slate-400">无账号</span>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
                     <div className="flex flex-col items-start gap-1">
@@ -431,6 +548,103 @@ export default function Records() {
         record={editing}
         onClose={() => setFormOpen(false)}
       />
+
+      <Modal
+        open={mergeOpen}
+        title={`合并重复需求（共选 ${selectedRecords.length} 条）`}
+        subtitle="选择 1 条作为主记录保留；其余重复记录的完整内容将自动汇总进主记录备注并归档至合并历史，原始数据不丢失"
+        onClose={() => setMergeOpen(false)}
+        widthClass="max-w-xl"
+        footer={
+          <>
+            <button type="button" className="btn-ghost" onClick={() => setMergeOpen(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => void confirmMerge()}
+              disabled={mergeBusy}
+            >
+              {mergeBusy ? '合并中…' : '确认合并'}
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-slate-600">选择要保留的主记录：</div>
+            {selectedRecords.map((r) => (
+              <label
+                key={r.id}
+                className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-xs ${
+                  primaryId === r.id ? 'border-slate-900 bg-slate-50' : 'border-slate-200'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="primary-record"
+                  checked={primaryId === r.id}
+                  onChange={() => setPrimaryId(r.id)}
+                  className="mt-0.5"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium text-slate-900">
+                    [{r.record_date}] {r.customer_account || '无账号'} ·{' '}
+                    {categoryName.get(r.category_id) ?? '未知类型'}
+                  </div>
+                  <div className="mt-0.5 text-slate-500">
+                    {r.website ? `${r.website} · ` : ''}
+                    {r.description || '无描述'}
+                  </div>
+                </div>
+              </label>
+            ))}
+          </div>
+          <div>
+            <label className="label">合并说明（可选）</label>
+            <input
+              className="input"
+              placeholder="例如：同一客户两次重复反馈"
+              value={mergeReason}
+              onChange={(e) => setMergeReason(e.target.value)}
+            />
+          </div>
+        </div>
+      </Modal>
+
+      <Modal
+        open={archiveOpen}
+        title={`已合并原始记录归档（${mergedArchives.length} 次合并）`}
+        subtitle="每次合并的原始记录完整快照均保留在此，便于随时审计回溯"
+        onClose={() => setArchiveOpen(false)}
+        widthClass="max-w-3xl"
+      >
+        <div className="max-h-[55vh] space-y-3 overflow-auto">
+          {mergedArchives.map((arch) => (
+            <div key={arch.id} className="rounded-xl border border-slate-200 p-3.5 text-xs">
+              <div className="flex items-center justify-between text-slate-500">
+                <span>
+                  合并于 {arch.merged_at.slice(0, 16).replace('T', ' ')} · 操作人 {arch.merged_by}
+                </span>
+                <span>共归档 {arch.original_records.length} 条原记录</span>
+              </div>
+              {arch.reason && <div className="mt-1 text-slate-700">说明：{arch.reason}</div>}
+              <ul className="mt-2 divide-y divide-slate-100 rounded-lg bg-slate-50 px-3">
+                {arch.original_records.map((orig) => (
+                  <li key={orig.id} className="py-2 text-slate-600">
+                    <span className="font-medium text-slate-800">
+                      [{orig.record_date}] {orig.customer_account || '无账号'}
+                    </span>
+                    {orig.website && <span className="ml-1.5 text-brand-600">@{orig.website}</span>}
+                    <div className="mt-0.5 text-slate-500">{orig.description || orig.remark || '—'}</div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      </Modal>
 
       <Modal
         open={Boolean(deleting)}

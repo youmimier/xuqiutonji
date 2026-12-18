@@ -1,9 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import Modal from './Modal';
 import Screenshot from './Screenshot';
 import { supabase, uploadScreenshot, todayISO } from '../lib/supabase';
 import { markLocalWrite, unmarkLocalWrite } from '../lib/localWrites';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
+import { findSimilarRecords, suggestCandidateCategories } from '../lib/aiAssist';
 import {
   RESULT_LABEL,
   SCENARIOS,
@@ -35,7 +37,8 @@ export default function RecordForm({
   record: RecordRow | null;
   onClose: () => void;
 }) {
-  const { categories, pushNotice, refresh } = useData();
+  const { categories, records, pushNotice, refresh } = useData();
+  const { taxonomy } = useV3();
   const [form, setForm] = useState<RecordInput>(() => emptyForm());
   const [initFor, setInitFor] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -64,6 +67,31 @@ export default function RecordForm({
   if (!open && initFor !== null) setInitFor(null);
 
   const options = categories.filter((c) => !c.is_deleted || c.id === record?.category_id);
+
+  // 3.0 相似需求提醒 + 3.1 AI 辅助候选类型推荐（严格标记待人工确认）
+  const similarRecords = useMemo(
+    () =>
+      findSimilarRecords(
+        {
+          customer_account: form.customer_account,
+          website: form.website,
+          category_id: form.category_id,
+        },
+        records,
+        record?.id,
+      ),
+    [form.customer_account, form.website, form.category_id, records, record?.id],
+  );
+
+  const aiCandidates = useMemo(
+    () =>
+      suggestCandidateCategories(
+        `${form.website} ${form.description} ${form.remark}`,
+        categories,
+        taxonomy,
+      ).filter((c) => c.category.id !== form.category_id),
+    [form.website, form.description, form.remark, categories, taxonomy, form.category_id],
+  );
 
   function set<K extends keyof RecordInput>(field: K, value: RecordInput[K]) {
     setForm((prev) => ({ ...prev, [field]: value }));
@@ -413,11 +441,63 @@ export default function RecordForm({
             id="description"
             rows={3}
             className="input resize-y"
-            placeholder="客户的具体需求内容"
+            placeholder="客户的具体需求内容（粘贴报错头、字段或现象可自动提示候选类型）"
             value={form.description}
             onChange={(e) => set('description', e.target.value)}
           />
         </div>
+
+        {/* 3.1 AI 辅助候选类型推荐（严格标记待人工确认） */}
+        {aiCandidates.length > 0 && (
+          <div className="rounded-lg border border-blue-200/80 bg-blue-50/50 px-3.5 py-2.5 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-1">
+              <span className="font-semibold text-blue-900">
+                候选验证类型推荐
+                <span className="ml-1.5 rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-medium text-blue-700">
+                  AI 辅助建议 · 待人工确认
+                </span>
+              </span>
+              <span className="text-[11px] text-slate-400">基于关键词/特征匹配，请人工核对</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {aiCandidates.map((hint) => (
+                <button
+                  key={hint.category.id}
+                  type="button"
+                  onClick={() => {
+                    setAddingCat(false);
+                    set('category_id', hint.category.id);
+                    setCatNotice(`已采纳建议类型「${hint.category.name}」（请人工核对）`);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-md bg-white px-2.5 py-1 text-xs text-slate-700 ring-1 ring-blue-200 transition hover:bg-blue-50 hover:text-blue-800"
+                >
+                  <span className="font-medium">{hint.category.name}</span>
+                  <span className="text-[10px] text-slate-400">
+                    ({hint.matchedSignals[0]})
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* 3.0 相似/重复需求提醒 */}
+        {similarRecords.length > 0 && (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 text-xs text-amber-900">
+            <div className="font-semibold">
+              检测到 {similarRecords.length} 条相似历史需求（提交前请确认是否重复）：
+            </div>
+            <ul className="mt-1 space-y-0.5 text-[11px] text-amber-800">
+              {similarRecords.slice(0, 3).map(({ record: r, reason }) => (
+                <li key={r.id} className="truncate">
+                  • [{r.record_date}] {r.customer_account || '无账号'}
+                  {r.website ? ` @${r.website}` : ''} — {reason}
+                  {r.description ? `：${r.description.slice(0, 40)}` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div>
           <label className="label">验证截图</label>
