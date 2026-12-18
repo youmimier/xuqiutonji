@@ -1,6 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import Modal from './Modal';
+import { todayISO } from '../lib/supabase';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
+import {
+  EVIDENCE_SOURCE_LABEL,
+  EVIDENCE_VERDICT_LABEL,
+  EVIDENCE_VERDICT_STYLE,
+  type EvidenceSourceType,
+  type EvidenceVerdict,
+} from '../lib/v3Types';
 import {
   convertPrice,
   formatPrice,
@@ -19,7 +28,7 @@ import {
   type VendorStatus,
 } from '../lib/types';
 
-type Tab = 'overview' | 'demands' | 'tests';
+type Tab = 'overview' | 'evidence' | 'demands' | 'tests';
 
 function ScoreBar({
   label,
@@ -64,8 +73,45 @@ export default function VendorDetailModal({
   onAddTest: () => void;
 }) {
   const { categories, records, tests, displayCurrency, usdToCny, updateVendorStatus } = useData();
+  const { evidences, addEvidence, deleteEvidence } = useV3();
   const [tab, setTab] = useState<Tab>('overview');
   const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [addingEv, setAddingEv] = useState(false);
+  const [evSource, setEvSource] = useState<EvidenceSourceType>('official_docs');
+  const [evUrl, setEvUrl] = useState('');
+  const [evCatId, setEvCatId] = useState('');
+  const [evVerifier, setEvVerifier] = useState('');
+  const [evVersion, setEvVersion] = useState('');
+  const [evVerdict, setEvVerdict] = useState<EvidenceVerdict>('official_supported');
+  const [evNextReview, setEvNextReview] = useState('');
+  const [evSummary, setEvSummary] = useState('');
+
+  const vendorEvidences = useMemo(() => {
+    if (!insight) return [];
+    return evidences.filter((e) => e.vendor_id === insight.vendor.id);
+  }, [insight, evidences]);
+
+  function submitEvidence(e: FormEvent) {
+    e.preventDefault();
+    if (!insight) return;
+    addEvidence({
+      vendor_id: insight.vendor.id,
+      category_id: evCatId || null,
+      source_type: evSource,
+      source_url: evUrl.trim(),
+      verified_at: todayISO(),
+      verifier: evVerifier.trim() || '调研员',
+      product_version: evVersion.trim(),
+      verdict: evVerdict,
+      next_review_date: evNextReview || null,
+      summary: evSummary.trim(),
+    });
+    setAddingEv(false);
+    setEvUrl('');
+    setEvSummary('');
+    setEvVersion('');
+    setEvNextReview('');
+  }
 
   const categoryName = useMemo(() => {
     const map = new Map<string, string>();
@@ -202,9 +248,10 @@ export default function VendorDetailModal({
         </div>
 
         {/* 标签页切换 */}
-        <div className="flex gap-1 border-b border-slate-200">
+        <div className="flex flex-wrap gap-1 border-b border-slate-200">
           {[
             { id: 'overview' as Tab, label: `档案与能力报价 (${insight.usableCapabilities.length})` },
+            { id: 'evidence' as Tab, label: `核验证据档案 (${vendorEvidences.length})` },
             {
               id: 'demands' as Tab,
               label: `可覆盖需求 (${matchedDemands.length} · 未满足 ${insight.coveredUnmetDemands})`,
@@ -400,6 +447,198 @@ export default function VendorDetailModal({
                       })
                     )}
                   </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {tab === 'evidence' && (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-slate-500">
+                严格区分「官方明确支持 / 官方部分支持 / 内部实测通过 / 内部实测失败 / 未验证 / 官方未公开」，不得混为一谈
+              </p>
+              <button
+                type="button"
+                onClick={() => setAddingEv((v) => !v)}
+                className="btn-primary px-2.5 py-1 text-xs"
+              >
+                {addingEv ? '收起表单' : '+ 登记核验证据'}
+              </button>
+            </div>
+
+            {addingEv && (
+              <form
+                onSubmit={submitEvidence}
+                className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-xs"
+              >
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block font-medium text-slate-700">证据来源</label>
+                    <select
+                      className="input py-1.5 text-xs"
+                      value={evSource}
+                      onChange={(e) => setEvSource(e.target.value as EvidenceSourceType)}
+                    >
+                      {(Object.keys(EVIDENCE_SOURCE_LABEL) as EvidenceSourceType[]).map((k) => (
+                        <option key={k} value={k}>
+                          {EVIDENCE_SOURCE_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-slate-700">核验结论</label>
+                    <select
+                      className="input py-1.5 text-xs"
+                      value={evVerdict}
+                      onChange={(e) => setEvVerdict(e.target.value as EvidenceVerdict)}
+                    >
+                      {(Object.keys(EVIDENCE_VERDICT_LABEL) as EvidenceVerdict[]).map((k) => (
+                        <option key={k} value={k}>
+                          {EVIDENCE_VERDICT_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-slate-700">对应验证类型（可选）</label>
+                    <select
+                      className="input py-1.5 text-xs"
+                      value={evCatId}
+                      onChange={(e) => setEvCatId(e.target.value)}
+                    >
+                      <option value="">平台通用证据</option>
+                      {categories
+                        .filter((c) => !c.is_deleted)
+                        .map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-slate-700">原始链接 URL</label>
+                    <input
+                      className="input py-1.5 text-xs"
+                      placeholder="https://..."
+                      value={evUrl}
+                      onChange={(e) => setEvUrl(e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-slate-700">核验人 / 适用版本</label>
+                    <div className="flex gap-1.5">
+                      <input
+                        className="input py-1.5 text-xs"
+                        placeholder="核验人"
+                        value={evVerifier}
+                        onChange={(e) => setEvVerifier(e.target.value)}
+                      />
+                      <input
+                        className="input py-1.5 text-xs"
+                        placeholder="版本"
+                        value={evVersion}
+                        onChange={(e) => setEvVersion(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-medium text-slate-700">下次复核日期</label>
+                    <input
+                      type="date"
+                      className="input py-1.5 text-xs"
+                      value={evNextReview}
+                      onChange={(e) => setEvNextReview(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    className="input py-1.5 text-xs"
+                    placeholder="核验摘要说明（如：官方接口实测返回、客服确认条款等）"
+                    value={evSummary}
+                    onChange={(e) => setEvSummary(e.target.value)}
+                  />
+                  <button type="submit" className="btn-primary shrink-0 px-3 py-1.5 text-xs">
+                    保存证据
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="max-h-[42vh] overflow-auto rounded-lg border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="sticky top-0 bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">核验时间 / 人</th>
+                    <th className="px-3 py-2 font-medium">来源</th>
+                    <th className="px-3 py-2 font-medium">核验结论</th>
+                    <th className="px-3 py-2 font-medium">范围 / 版本</th>
+                    <th className="px-3 py-2 font-medium">原始链接与说明</th>
+                    <th className="px-3 py-2 text-right font-medium">复核日期</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {vendorEvidences.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-3 py-8 text-center text-slate-400">
+                        暂无登记证据，点击右上角「+ 登记核验证据」补充官方文档或实测出处
+                      </td>
+                    </tr>
+                  ) : (
+                    vendorEvidences.map((ev) => (
+                      <tr key={ev.id} className="align-top">
+                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                          <div>{ev.verified_at}</div>
+                          <div className="text-[10px] text-slate-400">{ev.verifier || '—'}</div>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
+                          {EVIDENCE_SOURCE_LABEL[ev.source_type]}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5">
+                          <span
+                            className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ring-1 ring-inset ${EVIDENCE_VERDICT_STYLE[ev.verdict]}`}
+                          >
+                            {EVIDENCE_VERDICT_LABEL[ev.verdict]}
+                          </span>
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-slate-600">
+                          <div>{ev.category_id ? categoryName.get(ev.category_id) ?? '指定类型' : '平台级'}</div>
+                          {ev.product_version && (
+                            <div className="text-[10px] text-slate-400">{ev.product_version}</div>
+                          )}
+                        </td>
+                        <td className="max-w-[240px] px-3 py-2.5 text-slate-600">
+                          {ev.source_url && (
+                            <a
+                              href={ev.source_url.startsWith('http') ? ev.source_url : `https://${ev.source_url}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="block truncate font-medium text-brand-600 hover:underline"
+                            >
+                              {ev.source_url} ↗
+                            </a>
+                          )}
+                          {ev.summary && <div className="mt-0.5 text-[11px] text-slate-500">{ev.summary}</div>}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-2.5 text-right text-slate-400">
+                          <div>{ev.next_review_date || '—'}</div>
+                          {!ev.id.startsWith('ev-init-') && (
+                            <button
+                              type="button"
+                              onClick={() => deleteEvidence(ev.id)}
+                              className="mt-0.5 text-[10px] text-rose-500 hover:underline"
+                            >
+                              删除
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
               </table>
             </div>
           </div>

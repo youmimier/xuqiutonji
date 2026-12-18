@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import CurrencyBar from '../components/CurrencyBar';
 import EChart from '../components/EChart';
 import { useData } from '../lib/store';
+import { useV3 } from '../lib/v3Store';
+import { customerKey } from '../lib/radar';
 import {
   CATEGORY_SUPPLY_LABEL,
   CATEGORY_SUPPLY_STYLE,
@@ -89,11 +91,22 @@ export default function Dashboard() {
     usdToCny,
     loading,
   } = useData();
+  const { pendingDiscoveryCount, roadmap, audits } = useV3();
   const [range, setRange] = useState<TimeRange>('all');
   const [monthlyK, setMonthlyK] = useState<number>(500);
   const [showExcluded, setShowExcluded] = useState(false);
   const [onlyWithDemand, setOnlyWithDemand] = useState(true);
   const [manualVerified, setManualVerified] = useState<Set<string>>(() => loadManualVerifiedSet());
+
+  const monthPrefix = useMemo(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }, []);
+
+  const monthCount = useMemo(
+    () => records.filter((r) => r.record_date.startsWith(monthPrefix)).length,
+    [records, monthPrefix],
+  );
 
   function toggleManualVerify(vendorId: string) {
     setManualVerified((prev) => {
@@ -574,28 +587,63 @@ export default function Dashboard() {
       ? Math.max(0, (exec.highBenchmarkEffectivePer1k - exec.optimalComboEffectivePer1k) * monthlyK * 12)
       : 0;
 
+  // 3.0 独立口径统计：独立客户数、内部实测覆盖率、待技术评估与排期数
+  const v3Stats = useMemo(() => {
+    const uniqueCustomers = new Set(scoped.map(customerKey)).size;
+    const demandedCatIds = new Set(
+      categoriesByDemand.filter((c) => c.totalDemands > 0).map((c) => c.category.id),
+    );
+    const testedPassCatIds = new Set(
+      tests
+        .filter((t) => t.category_id && t.stability_status === 'stable' && (t.success_rate === null || t.success_rate >= 80))
+        .map((t) => t.category_id!),
+    );
+    const testedCoveredCount = [...demandedCatIds].filter((id) => testedPassCatIds.has(id)).length;
+    const testedCoveragePct = demandedCatIds.size
+      ? Math.round((testedCoveredCount / demandedCatIds.size) * 1000) / 10
+      : 0;
+
+    const unsupportedTypesCount = categoriesByDemand.filter(
+      (c) => c.totalDemands > 0 && c.category.support_status !== 'supported',
+    ).length;
+    const pendingTechEvalCount = categoriesByDemand.filter(
+      (c) => c.totalDemands > 0 && (c.category.tech_status === 'not_evaluated' || c.category.tech_status === 'evaluating'),
+    ).length;
+    const scheduledCount = roadmap.filter(
+      (r) => r.status === 'scheduled' || r.status === 'in_progress' || r.status === 'launched',
+    ).length;
+
+    return {
+      uniqueCustomers,
+      testedCoveredCount,
+      testedCoveragePct,
+      unsupportedTypesCount,
+      pendingTechEvalCount,
+      scheduledCount,
+    };
+  }, [scoped, categoriesByDemand, tests, roadmap]);
+
   return (
     <div className="space-y-6">
       {/* 顶部标题与汇报维度切换 */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-slate-900">验证码供应链决策分析</h1>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-600/20">
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">总览 Dashboard</h1>
+            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-300/60">
               文档核查 · {VERIFIED_AUDIT_DATE}
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600 ring-1 ring-slate-300/60">
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-600/20">
               人工已复核 {activeVendors.filter((v) => manualVerified.has(v.id)).length}/{activeVendors.length} 家
             </span>
           </div>
-          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            基于公司实时需求与 {activeVendors.length} 家平台官方文档逐家核验（{generalVendors.length} 家通用 +{' '}
-            {pxSpecialVendors.length} 家专门长按）；每家均附官网原链，点击即可逐条复核真伪
+          <p className="mt-1 text-xs text-slate-500">
+            先处理待办与异常，再看全局需求、官方核验覆盖率与内部实测覆盖率（两项口径严格分列）
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100/80 p-0.5 text-xs">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-xs">
             {RANGES.map((r) => (
               <button
                 key={r}
@@ -603,7 +651,7 @@ export default function Dashboard() {
                 onClick={() => setRange(r)}
                 className={`rounded-md px-2.5 py-1 font-medium transition ${
                   range === r
-                    ? 'bg-white text-brand-700 shadow-sm ring-1 ring-slate-200/80'
+                    ? 'bg-slate-900 text-white'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -623,26 +671,226 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* 核心决策结论卡（基于 2026-12-16 逐家文档核验硬结论） */}
-      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-slate-900 to-blue-950 p-5 text-white shadow-md ring-1 ring-slate-800 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3.5">
+      {/* 3.0 经营指标（严格区分记录数 vs 独立客户数、官方覆盖率 vs 实测覆盖率） */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+        <div className="card p-4">
+          <div className="text-xs text-slate-500">需求记录 / 独立客户</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-2xl font-semibold tabular-nums text-slate-900">
+              {loading ? 0 : exec.totalDemands}
+            </span>
+            <span className="text-xs text-slate-400">/ {v3Stats.uniqueCustomers} 客户</span>
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            今日 +{todayCount} · 本月 +{monthCount}
+          </div>
+        </div>
+
+        <div className="card p-4">
+          <div className="text-xs text-slate-500">未支持 / 待评估类型</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span className="text-2xl font-semibold tabular-nums text-slate-900">
+              {v3Stats.unsupportedTypesCount}
+            </span>
+            <span className="text-xs text-slate-400">待评估 {v3Stats.pendingTechEvalCount}</span>
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            已进入排期/上线 {v3Stats.scheduledCount} 项
+          </div>
+        </div>
+
+        <div className="card p-4">
+          <div className="text-xs text-slate-500">官方文档确认覆盖率</div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-blue-600">
+            {exec.confirmedSolvablePct}%
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            {exec.confirmedCategoryCount}/{exec.activeCategoryCount} 类有官方专用接口
+          </div>
+        </div>
+
+        <div className="card p-4">
+          <div className="text-xs text-slate-500">内部实测覆盖率</div>
+          <div
+            className={`mt-1.5 text-2xl font-semibold tabular-nums ${
+              v3Stats.testedCoveragePct > 0 ? 'text-emerald-600' : 'text-amber-600'
+            }`}
+          >
+            {v3Stats.testedCoveragePct}%
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            实测通过 {v3Stats.testedCoveredCount}/{exec.activeCategoryCount} 类 · 累计 {tests.length} 次
+          </div>
+        </div>
+
+        <div className="card p-4">
+          <div className="text-xs text-slate-500">组合加权官方千次价</div>
+          <div className="mt-1.5 text-2xl font-semibold tabular-nums text-slate-900">
+            {formatPrice(exec.optimalComboEffectivePer1k, displayCurrency)}
+          </div>
+          <div className="mt-1 text-[11px] text-emerald-700">
+            较市场均价省 {exec.savingsPctVsAvg}%（标称价）
+          </div>
+        </div>
+
+        <div className="card p-4">
+          <div className="text-xs text-slate-500">新类型待审 / 供应核验</div>
+          <div className="mt-1.5 flex items-baseline gap-1.5">
+            <span
+              className={`text-2xl font-semibold tabular-nums ${
+                pendingDiscoveryCount > 0 ? 'text-amber-600' : 'text-slate-900'
+              }`}
+            >
+              {pendingDiscoveryCount}
+            </span>
+            <span className="text-xs text-slate-400">待审 · {activeVendors.length} 家上游</span>
+          </div>
+          <div className="mt-1 text-[11px] text-slate-400">
+            需实测类型 {exec.betaOnlyCategories.length} 类
+          </div>
+        </div>
+      </div>
+
+      {/* 3.0 优先展示：待处理事项 + 最近更新动态 */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
+        <section className="card p-5 xl:col-span-7">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">待处理事项与异常提醒</h2>
+            <span className="text-xs text-slate-400">按业务闭环优先级排列</span>
+          </div>
+          <div className="divide-y divide-slate-100 text-xs">
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-full bg-amber-500" />
+                <div>
+                  <span className="font-medium text-slate-900">新验证类型发现队列</span>
+                  <span className="ml-2 text-slate-500">
+                    {pendingDiscoveryCount > 0
+                      ? `${pendingDiscoveryCount} 条待审核入库`
+                      : '暂无积压，可随时提交新发现'}
+                  </span>
+                </div>
+              </div>
+              <Link to="/discover" className="shrink-0 font-medium text-brand-600 hover:underline">
+                进入发现中心 →
+              </Link>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                <div>
+                  <span className="font-medium text-slate-900">P0 供应商尚缺内部实测验证</span>
+                  <span className="ml-2 text-slate-500">
+                    当前内部实测记录 {tests.length} 条；建议对 CapMonster / 2Captcha / Anti-Captcha 跑 20 次冒烟
+                  </span>
+                </div>
+              </div>
+              <Link to="/benchmarks" className="shrink-0 font-medium text-brand-600 hover:underline">
+                登记实测 →
+              </Link>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-full bg-blue-500" />
+                <div>
+                  <span className="font-medium text-slate-900">待技术评估与排期决策</span>
+                  <span className="ml-2 text-slate-500">
+                    {v3Stats.pendingTechEvalCount} 个有需求类型待技术评估 · 商业/技术分未填均标「待评估」
+                  </span>
+                </div>
+              </div>
+              <Link to="/roadmap" className="shrink-0 font-medium text-brand-600 hover:underline">
+                路线图与决策 →
+              </Link>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 py-2.5">
+              <div className="flex items-center gap-2.5">
+                <span className="h-2 w-2 rounded-full bg-slate-400" />
+                <div>
+                  <span className="font-medium text-slate-900">官方报价人工复核进度</span>
+                  <span className="ml-2 text-slate-500">
+                    已完成 {activeVendors.filter((v) => manualVerified.has(v.id)).length}/{activeVendors.length} 家官网原链核对（可在下方逐家点击原链并打卡）
+                  </span>
+                </div>
+              </div>
+              <Link to="/vendors" className="shrink-0 font-medium text-brand-600 hover:underline">
+                证据档案 →
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        <section className="card p-5 xl:col-span-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">最近更新动态</h2>
+            <Link to="/roadmap" className="text-xs text-slate-500 hover:text-slate-800">
+              决策审计日志 →
+            </Link>
+          </div>
+          {audits.length === 0 ? (
+            <div className="space-y-2 text-xs">
+              {records.slice(0, 4).map((r) => (
+                <div
+                  key={r.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                >
+                  <div className="min-w-0 truncate text-slate-700">
+                    <span className="font-medium text-slate-900">
+                      {r.customer_account || '无账号'}
+                    </span>{' '}
+                    · {categoryName.get(r.category_id) ?? '未知类型'}
+                    {r.website && <span className="ml-1 text-slate-400">({r.website})</span>}
+                  </div>
+                  <span className="shrink-0 tabular-nums text-[11px] text-slate-400">
+                    {r.record_date}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-2 text-xs">
+              {audits.slice(0, 4).map((a) => (
+                <div
+                  key={a.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                >
+                  <div className="min-w-0 truncate text-slate-700">
+                    <span className="font-medium text-slate-900">{a.actor}</span> · {a.action} ·{' '}
+                    <span className="text-slate-600">{a.entity_name}</span>
+                  </div>
+                  <span className="shrink-0 tabular-nums text-[11px] text-slate-400">
+                    {a.created_at.slice(5, 16).replace('T', ' ')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* 中性轻量风格：核心选型硬结论摘要（去大面积渐变） */}
+      <section className="card overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-5 py-3">
           <div className="flex items-center gap-2">
-            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-            <span className="text-xs font-semibold uppercase tracking-wider text-blue-200">
-              核心选型硬结论 · 核查日期 {VERIFIED_AUDIT_DATE}
+            <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+            <span className="text-xs font-semibold tracking-wide text-slate-800">
+              核心选型硬结论摘要 · 核查日期 {VERIFIED_AUDIT_DATE}
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="text-slate-400">官方价测算口径：</span>
+            <span className="text-slate-500">官方价测算口径：</span>
             {VOLUMES.map((v) => (
               <button
                 key={v.k}
                 type="button"
                 onClick={() => setMonthlyK(v.k)}
-                className={`rounded-md px-2.5 py-1 font-medium transition ${
+                className={`rounded-md px-2 py-0.5 font-medium transition ${
                   monthlyK === v.k
-                    ? 'bg-blue-500 text-white shadow-sm'
-                    : 'bg-white/10 text-slate-300 hover:bg-white/15'
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
                 }`}
               >
                 {v.label}
@@ -651,179 +899,98 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
-          {/* 01 覆盖与核验边界 */}
-          <div className="flex flex-col justify-between rounded-xl bg-slate-800/60 p-4 ring-1 ring-white/10">
-            <div>
-              <div className="text-xs font-medium text-blue-300">01 · 官方文档确认覆盖度</div>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-bold tabular-nums text-emerald-400">
-                  {exec.confirmedSolvablePct}%
-                </span>
-                <span className="text-xs text-slate-300">
-                  需求有官方明确 TaskType（{exec.confirmedSolvableDemands}/{exec.totalDemands} 条 ·{' '}
-                  {exec.confirmedCategoryCount}/{exec.activeCategoryCount} 类）
-                </span>
-              </div>
-              <p className="mt-2 text-xs leading-relaxed text-slate-300">
-                前三大需求
-                {exec.top3Categories.length > 0 && (
-                  <>
-                    （{exec.top3Categories.map((c) => c.category.name).join('、')}）占比{' '}
-                    <strong className="text-white">{exec.top3SharePct}%</strong>
-                  </>
-                )}
-                ；均已核实到可用上游。
-              </p>
+        <div className="grid grid-cols-1 divide-y divide-slate-200 lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+          <div className="p-5">
+            <div className="text-xs font-medium text-slate-500">01 · 官方文档确认覆盖度</div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-semibold tabular-nums text-slate-900">
+                {exec.confirmedSolvablePct}%
+              </span>
+              <span className="text-xs text-slate-500">
+                ({exec.confirmedSolvableDemands}/{exec.totalDemands} 条 · {exec.confirmedCategoryCount}/{exec.activeCategoryCount} 类)
+              </span>
             </div>
-            <div className="mt-3 border-t border-white/10 pt-2.5 text-xs">
-              {exec.betaOnlyCategories.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5 text-slate-300">
-                  <span>需实测确认：</span>
-                  {exec.betaOnlyCategories.map((g) => (
-                    <span
-                      key={g.category.id}
-                      className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-medium text-amber-300 ring-1 ring-amber-400/30"
-                    >
-                      {g.category.name} ({g.totalDemands}条)
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <span className="text-emerald-300">全部需求类型均已找到官方明确支持的候选</span>
+            <p className="mt-2 text-xs leading-relaxed text-slate-600">
+              前三大高频需求
+              {exec.top3Categories.length > 0 && (
+                <>
+                  （{exec.top3Categories.map((c) => c.category.name).join('、')}）占比{' '}
+                  <strong className="text-slate-900">{exec.top3SharePct}%</strong>
+                </>
               )}
+              。
+            </p>
+            {exec.betaOnlyCategories.length > 0 && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-1 text-[11px] text-slate-500">
+                <span>需实测确认：</span>
+                {exec.betaOnlyCategories.map((g) => (
+                  <span
+                    key={g.category.id}
+                    className="rounded bg-amber-50 px-1.5 py-0.5 font-medium text-amber-700 ring-1 ring-amber-600/20"
+                  >
+                    {g.category.name}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="p-5">
+            <div className="text-xs font-medium text-slate-500">02 · 核验后的选型组合策略</div>
+            <div className="mt-2.5 space-y-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 rounded bg-emerald-50 px-1.5 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-600/20">
+                  P0 主力
+                </span>
+                <span className="font-medium text-slate-900">CapMonster / 2Captcha / Anti-Captcha</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700 ring-1 ring-blue-600/20">
+                  降本坐标
+                </span>
+                <span className="font-medium text-slate-900">
+                  云码 / 超级鹰 / 图鉴
+                  <span className="ml-1 font-normal text-amber-700">（仅坐标无Token）</span>
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-slate-300/60">
+                  专项突破
+                </span>
+                <span className="font-medium text-slate-900">
+                  长按 EzCaptcha($2) · 二维码 Anti-Captcha
+                </span>
+              </div>
+            </div>
+            <div className="mt-2.5 text-[11px] text-rose-600">
+              排除：YesCaptcha 无 P0 能力；2Captcha PerimeterX 不可用
             </div>
           </div>
 
-          {/* 02 给领导的 3 条硬核选型建议 */}
-          <div className="flex flex-col justify-between rounded-xl bg-slate-800/60 p-4 ring-1 ring-white/10">
-            <div className="text-xs font-medium text-blue-300">02 · 核验后的选型组合策略</div>
-            <div className="mt-2.5 space-y-2.5 text-xs">
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="shrink-0 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-300">
-                    P0 主力
-                  </span>
-                  <strong className="text-white">CapMonster / 2Captcha / Anti-Captcha</strong>
-                </div>
-              </div>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="shrink-0 rounded bg-blue-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-blue-200">
-                    降本坐标
-                  </span>
-                  <strong className="text-white">云码 / 超级鹰 / 图鉴</strong>
-                  <span className="text-[11px] text-amber-300">（仅坐标无Token）</span>
-                </div>
-              </div>
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="shrink-0 rounded bg-violet-500/25 px-1.5 py-0.5 text-[11px] font-semibold text-violet-200">
-                    专项突破
-                  </span>
-                  <strong className="text-white">
-                    长按 EzCaptcha($2) · 二维码 Anti-Captcha
-                  </strong>
-                </div>
-              </div>
+          <div className="p-5">
+            <div className="text-xs font-medium text-slate-500">03 · 官方公开价加权测算</div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-2xl font-semibold tabular-nums text-slate-900">
+                {formatPrice(exec.optimalComboEffectivePer1k, displayCurrency)}
+              </span>
+              <span className="text-xs text-slate-500">/ 千次（按需求加权底价）</span>
             </div>
-            <div className="mt-3 border-t border-white/10 pt-2.5 text-[11px] text-rose-300">
-              重要排除：YesCaptcha 无 P0 能力；2Captcha PerimeterX 不可用
+            <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+              <span className="rounded bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 ring-1 ring-emerald-600/20">
+                较高价单平台省 {exec.savingsPctVsHigh}%
+              </span>
+              <span className="rounded bg-slate-100 px-2 py-0.5 font-medium text-slate-600">
+                较市场均价省 {exec.savingsPctVsAvg}%
+              </span>
             </div>
-          </div>
-
-          {/* 03 官方公开价组合成本测算 */}
-          <div className="flex flex-col justify-between rounded-xl bg-slate-800/60 p-4 ring-1 ring-white/10">
-            <div>
-              <div className="text-xs font-medium text-blue-300">03 · 官方公开价加权测算</div>
-              <div className="mt-2.5 flex items-baseline gap-2">
-                <span className="text-2xl font-bold tabular-nums text-emerald-400">
-                  {formatPrice(exec.optimalComboEffectivePer1k, displayCurrency)}
-                </span>
-                <span className="text-xs text-slate-300">/ 千次（按公司需求加权底价）</span>
-              </div>
-              <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px]">
-                <span className="rounded bg-emerald-500/20 px-2 py-0.5 font-medium text-emerald-300">
-                  较高价单平台省 {exec.savingsPctVsHigh}%
-                </span>
-                <span className="rounded bg-white/10 px-2 py-0.5 font-medium text-slate-200">
-                  较市场均价省 {exec.savingsPctVsAvg}%
-                </span>
-              </div>
-            </div>
-            <div className="mt-3 border-t border-white/10 pt-2.5 text-xs text-slate-300">
-              按 <strong className="text-white">{(monthlyK / 10).toFixed(0)}万次/月</strong>{' '}
-              官方标价估算，年化差价约{' '}
-              <strong className="text-sm font-bold text-emerald-400">
-                {formatMoney(annualSavings, displayCurrency)}
-              </strong>
+            <div className="mt-2.5 text-xs text-slate-600">
+              按 <strong className="text-slate-900">{(monthlyK / 10).toFixed(0)}万次/月</strong> 估算，年化差价约{' '}
+              <strong className="text-emerald-700">{formatMoney(annualSavings, displayCurrency)}</strong>
               <span className="ml-1 text-[10px] text-slate-400">（不含未公开重试损耗）</span>
             </div>
           </div>
         </div>
       </section>
-
-      {/* 5 张经营核心指标卡 */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <div className="card p-4">
-          <div className="text-xs text-slate-500">客户真实需求总量</div>
-          <div className="mt-1.5 text-2xl font-bold tabular-nums text-slate-900">
-            {loading ? 0 : exec.totalDemands}
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            待攻克 {exec.unmetDemands} 条 · 今日 +{todayCount}
-          </div>
-        </div>
-
-        <div className="card p-4">
-          <div className="text-xs text-slate-500">官方明确支持覆盖</div>
-          <div className="mt-1.5 text-2xl font-bold tabular-nums text-emerald-600">
-            {exec.confirmedSolvablePct}%
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            {exec.confirmedCategoryCount}/{exec.activeCategoryCount} 类有专用接口
-          </div>
-        </div>
-
-        <div className="card p-4">
-          <div className="text-xs text-slate-500">需实测/部分支持类型</div>
-          <div
-            className={`mt-1.5 text-2xl font-bold tabular-nums ${
-              exec.betaOnlyCategories.length > 0 ? 'text-amber-600' : 'text-emerald-600'
-            }`}
-          >
-            {exec.betaOnlyCategories.length} 类
-          </div>
-          <div className="mt-1 truncate text-[11px] text-slate-400">
-            {exec.betaOnlyCategories.length > 0
-              ? exec.betaOnlyCategories.map((g) => g.category.name).join('、')
-              : '全品类均有明确接口'}
-          </div>
-        </div>
-
-        <div className="card p-4">
-          <div className="text-xs text-slate-500">组合加权官方千次价</div>
-          <div className="mt-1.5 text-2xl font-bold tabular-nums text-brand-600">
-            {formatPrice(exec.optimalComboEffectivePer1k, displayCurrency)}
-          </div>
-          <div className="mt-1 text-[11px] text-emerald-600">
-            较市场均价省 {exec.savingsPctVsAvg}%（标称价）
-          </div>
-        </div>
-
-        <div className="card col-span-2 p-4 lg:col-span-1">
-          <div className="text-xs text-slate-500">已核验平台 / 内部实测</div>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className="text-2xl font-bold tabular-nums text-slate-900">
-              {activeVendors.length} 家
-            </span>
-            <span className="text-xs text-slate-400">实测 {tests.length} 次</span>
-          </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            {tests.length === 0 ? '待团队跑小流量内部压测' : '已纳入内部实测口径'}
-          </div>
-        </div>
-      </div>
 
       {/* 图表组 A：需求结构 × 官方供给最低价 */}
       {distribution.length > 0 && (

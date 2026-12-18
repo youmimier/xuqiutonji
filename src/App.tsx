@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { isSupabaseConfigured } from './lib/supabase';
 import { DataProvider } from './lib/store';
+import { V3Provider } from './lib/v3Store';
 import Layout from './components/Layout';
 import Dashboard from './pages/Dashboard';
 import Records from './pages/Records';
@@ -11,6 +12,8 @@ import Benchmarks from './pages/Benchmarks';
 import Submit from './pages/Submit';
 import Wall from './pages/Wall';
 import Radar from './pages/Radar';
+import Discover from './pages/Discover';
+import Roadmap from './pages/Roadmap';
 
 function SetupScreen() {
   return (
@@ -33,20 +36,24 @@ export default function App() {
 
   return (
     <DataProvider>
-      <Routes>
-        <Route element={<Layout />}>
-          <Route index element={<Dashboard />} />
-          <Route path="records" element={<Records />} />
-          <Route path="categories" element={<Categories />} />
-          <Route path="sourcing" element={<Sourcing />} />
-          <Route path="vendors" element={<Vendors />} />
-          <Route path="benchmarks" element={<Benchmarks />} />
-          <Route path="submit" element={<Submit />} />
-          <Route path="wall" element={<Wall />} />
-          <Route path="radar" element={<Radar />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Route>
-      </Routes>
+      <V3Provider>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Dashboard />} />
+            <Route path="records" element={<Records />} />
+            <Route path="categories" element={<Categories />} />
+            <Route path="sourcing" element={<Sourcing />} />
+            <Route path="vendors" element={<Vendors />} />
+            <Route path="benchmarks" element={<Benchmarks />} />
+            <Route path="submit" element={<Submit />} />
+            <Route path="wall" element={<Wall />} />
+            <Route path="radar" element={<Radar />} />
+            <Route path="discover" element={<Discover />} />
+            <Route path="roadmap" element={<Roadmap />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Route>
+        </Routes>
+      </V3Provider>
     </DataProvider>
   );
 }

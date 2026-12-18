@@ -77,9 +77,9 @@ export default function Wall() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">验证类型需求墙</h1>
+          <h1 className="text-xl font-semibold text-slate-900">内部需求池</h1>
           <p className="mt-1 text-sm text-slate-500">
-            共 {active.length} 种验证类型 · 相同需求已自动合并 · 点击卡片查看详情
+            共 {active.length} 种验证类型 · 相同需求已自动合并 · 仅限内部关注与评估，不对外公开客户隐私数据
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
